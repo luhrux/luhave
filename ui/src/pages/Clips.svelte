@@ -5,6 +5,8 @@
   import PageHeader from "../lib/PageHeader.svelte";
   import Icon from "../lib/Icon.svelte";
   import NotYet from "../lib/NotYet.svelte";
+  import { onMount } from "svelte";
+  import { onLibraryChanged } from "../lib/events";
 
   const PAGE = 60;
 
@@ -52,6 +54,8 @@
     return () => clearTimeout(debounce);
   });
 
+  onMount(() => onLibraryChanged(() => void load(false)));
+
   const gridMin = $derived(
     { small: 180, medium: 240, large: 320 }[app.settings?.appearance.clip_grid_size ?? "medium"],
   );
@@ -91,8 +95,8 @@
       <p class="muted">No clips match these filters.</p>
     {:else}
       <h2>No clips yet</h2>
-      <p class="muted">Saved replays and recordings will appear here.</p>
-      <NotYet phase={3} what="Recording becomes available with the capture engine (Phase 3); playback, thumbnails and trimming arrive in Phase 8." />
+      <p class="muted">Recordings appear here when you stop them. Start one from the Recording page.</p>
+      <NotYet phase={8} what="Playback, thumbnails and trimming arrive with the full clip library." />
     {/if}
   </div>
 {:else}

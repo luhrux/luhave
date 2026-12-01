@@ -230,6 +230,35 @@ export const BACKEND_NAMES: Record<Backend, string> = {
 export const CODEC_NAMES: Record<VideoCodec, string> = { h264: "H.264", hevc: "HEVC", av1: "AV1" };
 
 export const ENCODERS_READY_EVENT = "encoders-ready";
+export const RECORDING_STATE_EVENT = "recording-state";
+export const LIBRARY_CHANGED_EVENT = "library-changed";
+
+export interface RecordingSummary {
+  output: string;
+  encoder: string;
+  width: number;
+  height: number;
+  fps: number;
+  duration_secs: number;
+  captured_frames: number;
+  encoded_frames: number;
+  repeated_frames: number;
+  superseded_frames: number;
+  dropped_pool_exhausted: number;
+  skipped_ticks: number;
+  convert_errors: number;
+  bytes: number;
+}
+
+export interface RecordingState {
+  active: boolean;
+  started_at_ms: number | null;
+  output: string | null;
+  encoder: string | null;
+  profile_name: string | null;
+  last: { summary: RecordingSummary; clip_id: number | null } | null;
+  error: string | null;
+}
 
 export function isCommandError(e: unknown): e is CommandError {
   return typeof e === "object" && e !== null && "message" in e && "issues" in e;
@@ -251,4 +280,7 @@ export const api = {
     invoke<DurationEstimate[]>("size_estimates", { profile, audioTracks }),
   openFolder: (kind: "logs" | "data" | "clips" | "screenshots") => invoke<void>("open_folder", { kind }),
   encoderStatus: () => invoke<EncoderStatus>("encoder_status"),
+  recordingState: () => invoke<RecordingState>("recording_state"),
+  startRecording: () => invoke<RecordingState>("start_recording"),
+  stopRecording: () => invoke<RecordingState>("stop_recording"),
 };

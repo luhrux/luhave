@@ -6,6 +6,9 @@
   import PageHeader from "../lib/PageHeader.svelte";
   import Icon from "../lib/Icon.svelte";
   import { describe, encoders } from "../lib/encoders.svelte";
+  import { recording } from "../lib/recording.svelte";
+  import RecordControl from "../lib/RecordControl.svelte";
+  import { onLibraryChanged } from "../lib/events";
 
   let storage = $state<StorageInfo | null>(null);
   let stats = $state<LibraryStats | null>(null);
@@ -15,12 +18,18 @@
   const replayProfile = $derived(app.settings?.profiles.find((p) => p.id === app.settings?.replay.profile_id));
   const recordProfile = $derived(app.settings?.profiles.find((p) => p.id === app.settings?.recording.profile_id));
 
-  onMount(async () => {
+  async function load() {
     try {
       [storage, stats] = await Promise.all([api.storageInfo(clipsDir), api.libraryStats()]);
+      error = null;
     } catch (e) {
       error = errorMessage(e);
     }
+  }
+
+  onMount(() => {
+    void load();
+    return onLibraryChanged(() => void load());
   });
 
   function bitrateLabel(p: typeof replayProfile): string {
@@ -47,15 +56,16 @@
   <section class="card status">
     <div class="row between">
       <h2>Capture</h2>
-      <span class="badge"><span class="dot off"></span>Engine not built yet</span>
+      {#if recording.state?.active}
+        <span class="badge"><span class="dot rec"></span>Recording</span>
+      {:else}
+        <span class="badge"><span class="dot"></span>Idle</span>
+      {/if}
     </div>
-    <p class="muted">
-      The capture and encoding engine arrives in Phase 3, and instant replay in Phase 4. Until then
-      Luhave does not record anything. Your profiles and settings are saved and will be used once it lands.
-    </p>
+    <RecordControl compact />
     <table class="plain">
       <tbody>
-        <tr><td class="muted">Instant replay</td><td>{app.settings?.replay.enabled ? `On · last ${formatSeconds(app.settings.replay.duration_secs)}` : "Off"}</td></tr>
+        <tr><td class="muted">Instant replay</td><td>{app.settings?.replay.enabled ? `Set to last ${formatSeconds(app.settings.replay.duration_secs)}` : "Off"} <span class="faint">· buffer arrives in Phase 4</span></td></tr>
         <tr><td class="muted">Replay profile</td><td>{replayProfile?.name ?? "—"} <span class="faint">· {bitrateLabel(replayProfile)}</span></td></tr>
         <tr><td class="muted">Recording profile</td><td>{recordProfile?.name ?? "—"} <span class="faint">· {bitrateLabel(recordProfile)}</span></td></tr>
         {#each [["Replay encoder", encoders.status?.replay], ["Recording encoder", encoders.status?.recording]] as const as [label, pe] (label)}
@@ -135,6 +145,9 @@
   }
   .bad {
     color: var(--warning);
+  }
+  .dot.rec {
+    background: var(--danger);
   }
   .card .btn {
     align-self: flex-start;

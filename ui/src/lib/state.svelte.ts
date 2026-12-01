@@ -2,6 +2,7 @@
 // auto-saved after a short debounce; the backend validates and persists them.
 import { api, errorMessage, isCommandError, type Bootstrap, type Settings, type ValidationIssue } from "./api";
 import { encoders } from "./encoders.svelte";
+import { recording } from "./recording.svelte";
 
 export type Page = "home" | "clips" | "screenshots" | "recording" | "games" | "settings";
 
@@ -24,6 +25,7 @@ class AppState {
       this.boot = boot;
       this.settings = boot.settings;
       void encoders.start();
+      void recording.start();
     } catch (e) {
       this.loadError = errorMessage(e);
     }

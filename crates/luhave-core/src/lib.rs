@@ -5,6 +5,7 @@
 
 pub mod paths;
 pub mod storage;
+pub mod time;
 
 pub use paths::{AppPaths, PathsError};
 

@@ -20,6 +20,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - `luhave-engine`: `Recorder` — capture → GPU convert → constant-frame-rate pacer → encoder → muxer on
   dedicated threads with bounded queues and drop/repeat statistics. First end-to-end recording verified
   (NVENC H.264 1080p60).
+- App: Start/Stop recording (Recording page and Home), live timer, per-recording statistics,
+  finished recordings added to the clip library, active recording finalised on exit.
+  Video only for now; no audio yet.
 
 ### Added — Phase 2 (foundation)
 - Cargo workspace: `luhave` (Tauri 2 app), `luhave-core`, `luhave-settings`, `luhave-library`.

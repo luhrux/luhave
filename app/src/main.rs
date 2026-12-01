@@ -3,6 +3,7 @@
 
 mod commands;
 mod logging;
+mod recording;
 mod state;
 
 use luhave_core::AppPaths;
@@ -51,7 +52,11 @@ fn run() -> Result<(), String> {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(state)
+        .manage(recording::RecordingSlot::default())
         .invoke_handler(tauri::generate_handler![
+            recording::recording_state,
+            recording::start_recording,
+            recording::stop_recording,
             commands::bootstrap,
             commands::save_settings,
             commands::storage_info,
@@ -85,7 +90,11 @@ fn run() -> Result<(), String> {
                 tracing::info!("main window closed; running in tray");
             }
         }
-        RunEvent::Exit => tracing::info!("exiting"),
+        RunEvent::Exit => {
+            // Finalise an in-progress recording so the file is complete.
+            recording::stop_on_exit(app);
+            tracing::info!("exiting");
+        }
         _ => {}
     });
     Ok(())

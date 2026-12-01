@@ -4,12 +4,14 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested · `[?]`
 
 ## ⏭ Next steps (resume here)
 1. Fresh checkout: `powershell -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1` (pinned, SHA-256 verified).
-2. Wire `luhave_engine::Recorder` into the app: start/stop command, recording status event,
-   Recording page button, add finished files to the clip library (DB row + metadata).
+2. Crash recovery: at startup, find recordings in the clips folder that are not in the library
+   (interrupted recordings) and register them (verified: a hard kill leaves a playable file
+   up to the last complete fragment ≈ one keyframe interval lost).
 3. Ship FFmpeg DLLs next to `luhave.exe` for direct launches (today only `cargo run`/`tauri dev`
    get them via the runner).
 4. Faststart finalize (remux fragmented → regular MP4 on stop), pause/resume.
-5. Audio (Phase 6) before the recorder is considered complete.
+5. Instant replay (Phase 4): reuse the pacer/encoder output into a packet ring.
+6. Audio (Phase 6) before the recorder is considered complete.
 
 Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-capture -p luhave-engine`
 (optional `LUHAVE_TEST_OUT=<dir>` for the test recording). Without the variable they pass trivially.
@@ -68,7 +70,12 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [ ] Software fallback recording (OpenH264 / SVT-AV1) needs a GPU→CPU readback path
 - [x] Constant-frame-rate pacer (repeat unchanged frames by reference, skip ticks if behind; all counted)
 - [x] Fragmented MP4 writer on its own thread, bounded queue
-- [ ] Manual recording in the app (start/stop UI + hotkey), faststart finalize; pause/resume
+- [x] Manual recording in the app: start/stop commands + `recording-state` event, Recording page
+      control with timer and last-recording statistics, Home status, finished file added to the
+      library (Clips refreshes via `library-changed`), recording finalised on app exit.
+      Verified in the running app (10.5 s, 628/628 frames, no drops; appears in Clips)
+- [ ] Recording hotkey (Phase 6 global hotkeys), monitor selection, window capture
+- [ ] Faststart finalize; pause/resume; crash recovery of unregistered recordings
 - [ ] Linux: portal + PipeWire capture; X11 capture; VAAPI/NVENC
 
 ## Phase 4 — Instant replay

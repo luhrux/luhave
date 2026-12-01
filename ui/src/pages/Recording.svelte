@@ -4,6 +4,7 @@
   import { formatBytes, formatMbps, formatSeconds } from "../lib/format";
   import PageHeader from "../lib/PageHeader.svelte";
   import NotYet from "../lib/NotYet.svelte";
+  import RecordControl from "../lib/RecordControl.svelte";
 
   const s = $derived(app.settings as Settings);
   const PRESET_DURATIONS = [30, 60, 120];
@@ -84,7 +85,15 @@
 <PageHeader title="Recording" subtitle="Instant replay and manual recording" />
 
 <div class="stack">
-  <NotYet phase={3} what="Nothing is captured yet. The capture engine lands in Phase 3 and instant replay in Phase 4. These settings are saved now and will be applied exactly as set. If an encoder can't honour a value, Luhave will tell you instead of changing it." />
+  <section class="card">
+    <h2>Record</h2>
+    <RecordControl />
+    <p class="hint faint">
+      Records the primary display with the recording profile below. Video only for now: audio arrives
+      in Phase 6, and instant replay (the buffer below) in Phase 4. Recordings are written crash-safe and
+      appear in Clips when you stop.
+    </p>
+  </section>
 
   <section class="card">
     <h2>Instant replay</h2>
