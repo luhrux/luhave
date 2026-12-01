@@ -286,7 +286,7 @@ fn stop_blocking(app: &AppHandle) -> Result<(), String> {
         fps: Some(f64::from(summary.fps)),
         video_codec: Some(codec.into()),
         encoder: Some(summary.encoder.into()),
-        audio_tracks: 0,
+        audio_tracks: summary.audio_tracks,
         size_bytes,
     };
     let state = app.state::<AppState>();

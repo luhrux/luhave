@@ -42,6 +42,8 @@ pub struct ReplayUiState {
 #[derive(Clone, PartialEq)]
 struct Applied {
     video: luhave_settings::VideoSettings,
+    audio_encoding: luhave_settings::AudioEncoding,
+    audio_sources: luhave_engine::AudioSettings,
     backend: luhave_media::Backend,
     secs: u32,
     max_bytes: usize,
@@ -159,8 +161,12 @@ fn apply(app: &AppHandle) {
             return;
         }
     };
+    let audio_sources = crate::audio::engine_settings(&settings);
+    engine.set_audio_settings(audio_sources.clone());
     let desired = Applied {
         video: profile.video.clone(),
+        audio_encoding: profile.audio,
+        audio_sources,
         backend,
         secs: settings.replay.duration_secs,
         max_bytes: settings.replay.max_memory_mb as usize * 1024 * 1024,
@@ -189,6 +195,8 @@ fn apply(app: &AppHandle) {
             i.error = Some(format!("Instant replay could not start: {e}"));
         }
     }
+    drop(i);
+    crate::audio::emit_state(app); // audio sources may have started or changed
 }
 
 #[tauri::command]
@@ -284,7 +292,7 @@ fn save_blocking(app: &AppHandle, seconds: Option<f64>) -> Result<(), String> {
         fps: Some(f64::from(saved.fps)),
         video_codec: codec.map(Into::into),
         encoder: Some(saved.encoder.into()),
-        audio_tracks: 0,
+        audio_tracks: saved.audio_tracks,
         size_bytes: std::fs::metadata(&saved.output)
             .map(|m| m.len())
             .unwrap_or(saved.bytes),

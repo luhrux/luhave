@@ -8,13 +8,15 @@ use std::time::{Duration, Instant};
 
 use luhave_capture::windows_wgc::{Texture, texture_size};
 use luhave_capture::{Converter, D3dDevice};
+use luhave_core::clock::Clock;
 use luhave_media::Backend;
 use luhave_media::hw::{
     D3d11Frames, EncodedPacket, HwFrame, HwVideoEncoder, StreamParams, VideoEncoderSettings,
 };
 use luhave_settings::{Resolution, VideoSettings};
 
-use crate::sinks::{Sink, SinkEnd};
+use crate::packet::{StreamKey, TimedPacket};
+use crate::sinks::{SharedSink, lock_sink};
 use crate::{EngineError, Result};
 
 /// GPU surfaces a lane may hold at once (latest + repeated + in-flight).
@@ -83,31 +85,32 @@ impl StatsSnapshot {
     }
 }
 
+/// Sinks attached to a producer (video lane or audio output). The owner of a sink (the
+/// engine) finishes it; producers only deliver.
+#[derive(Default)]
 pub(crate) struct Sinks {
     next_id: u64,
-    list: Vec<(u64, Box<dyn Sink>)>,
-    /// Errors from sinks that failed while running (reported when they are detached).
-    failed: Vec<(u64, EngineError)>,
+    list: Vec<(u64, SharedSink)>,
 }
 
 impl Sinks {
-    pub fn add(&mut self, sink: Box<dyn Sink>) -> u64 {
+    pub fn add(&mut self, sink: SharedSink) -> u64 {
         self.next_id += 1;
         self.list.push((self.next_id, sink));
         self.next_id
     }
 
-    pub fn deliver(&mut self, p: &Arc<EncodedPacket>) {
-        let mut i = 0;
-        while i < self.list.len() {
-            if let Err(e) = self.list[i].1.packet(p) {
-                let (id, sink) = self.list.remove(i);
-                tracing::error!(error = %e, sink = id, "sink failed; detaching it");
-                let _ = sink.finish();
-                self.failed.push((id, e));
-            } else {
-                i += 1;
-            }
+    pub fn remove(&mut self, id: u64) {
+        self.list.retain(|(i, _)| *i != id);
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.list.is_empty()
+    }
+
+    pub fn deliver(&self, p: &Arc<TimedPacket>) {
+        for (_, s) in &self.list {
+            lock_sink(s).packet(p);
         }
     }
 }
@@ -119,6 +122,7 @@ pub(crate) struct Lane {
     pub encoder_name: &'static str,
     pub stream: Arc<StreamParams>,
     pub stats: LaneStats,
+    clock: Clock,
     device: D3dDevice,
     frames: D3d11Frames,
     converter: Mutex<Option<Converter>>,
@@ -129,7 +133,12 @@ pub(crate) struct Lane {
 }
 
 impl Lane {
-    pub fn start(device: &D3dDevice, display: (u32, u32), config: LaneConfig) -> Result<Arc<Lane>> {
+    pub fn start(
+        device: &D3dDevice,
+        display: (u32, u32),
+        config: LaneConfig,
+        clock: Clock,
+    ) -> Result<Arc<Lane>> {
         let v = &config.video;
         let fps = v.fps;
         if fps == 0 || fps > 1000 {
@@ -168,15 +177,12 @@ impl Lane {
             fps,
             stream,
             stats: LaneStats::default(),
+            clock,
             device: device.clone(),
             frames,
             converter: Mutex::new(Some(converter)),
             latest: Mutex::new(None),
-            sinks: Mutex::new(Sinks {
-                next_id: 0,
-                list: Vec::new(),
-                failed: Vec::new(),
-            }),
+            sinks: Mutex::new(Sinks::default()),
             stop: AtomicBool::new(false),
             pacer: Mutex::new(None),
         });
@@ -239,32 +245,12 @@ impl Lane {
         f(&mut lock(&self.sinks))
     }
 
-    /// Detach a sink and finish it. Returns its error if it failed while running.
-    pub fn detach(&self, id: u64) -> Result<SinkEnd> {
-        let (sink, failed) = {
-            let mut s = lock(&self.sinks);
-            let sink = s
-                .list
-                .iter()
-                .position(|(i, _)| *i == id)
-                .map(|pos| s.list.remove(pos).1);
-            let failed = s
-                .failed
-                .iter()
-                .position(|(i, _)| *i == id)
-                .map(|pos| s.failed.remove(pos).1);
-            (sink, failed)
-        };
-        if let Some(e) = failed {
-            return Err(e);
-        }
-        match sink {
-            Some(s) => s.finish(),
-            None => Err(EngineError::Internal("sink not found".into())),
-        }
+    /// Stop delivering to a sink (the caller finishes it).
+    pub fn detach(&self, id: u64) {
+        lock(&self.sinks).remove(id);
     }
 
-    /// Stop pacing, flush the encoder into the sinks, then finish all remaining sinks.
+    /// Stop pacing and flush the encoder into the sinks that are still attached.
     pub fn stop(&self) -> Result<()> {
         self.stop.store(true, Ordering::SeqCst);
         let pacer = lock(&self.pacer).take();
@@ -274,10 +260,7 @@ impl Lane {
                 .map_err(|_| EngineError::Internal("pacer thread panicked".into()))?,
             None => Ok(()),
         };
-        let remaining: Vec<_> = std::mem::take(&mut lock(&self.sinks).list);
-        for (_, s) in remaining {
-            s.finish()?;
-        }
+        lock(&self.sinks).list.clear();
         result
     }
 
@@ -288,6 +271,8 @@ impl Lane {
         let mut first_tick: Option<u64> = None;
         let mut last: Option<HwFrame> = None;
         let mut packets = Vec::new();
+        // Engine-clock time of video pts 0 (the first encoded tick).
+        let mut origin_us = 0i64;
 
         while !self.stop.load(Ordering::Relaxed) {
             let deadline = start + interval.mul_f64(tick as f64);
@@ -313,26 +298,35 @@ impl Lane {
                 }),
             };
             if let Some(frame) = frame {
-                let first = *first_tick.get_or_insert(tick);
+                let first = *first_tick.get_or_insert_with(|| {
+                    origin_us = self.clock.micros(start + interval.mul_f64(tick as f64));
+                    tick
+                });
                 encoder.encode(Some(frame), (tick - first) as i64, &mut packets)?;
                 self.stats.encoded.fetch_add(1, Ordering::Relaxed);
-                self.deliver(&mut packets);
+                self.deliver(&mut packets, origin_us);
             }
             tick += 1;
         }
         drop(last);
         encoder.encode(None, 0, &mut packets)?; // flush
-        self.deliver(&mut packets);
+        self.deliver(&mut packets, origin_us);
         Ok(())
     }
 
-    fn deliver(&self, packets: &mut Vec<EncodedPacket>) {
+    fn deliver(&self, packets: &mut Vec<EncodedPacket>, origin_us: i64) {
         if packets.is_empty() {
             return;
         }
-        let mut sinks = lock(&self.sinks);
-        for p in packets.drain(..) {
-            sinks.deliver(&Arc::new(p));
+        let sinks = lock(&self.sinks);
+        for pkt in packets.drain(..) {
+            let t_us = origin_us + self.stream.to_micros(pkt.pts());
+            sinks.deliver(&Arc::new(TimedPacket {
+                key: StreamKey::Video,
+                pkt,
+                origin_us,
+                t_us,
+            }));
         }
     }
 }

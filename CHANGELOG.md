@@ -31,6 +31,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - **Instant replay**: a rolling in-memory buffer of encoded video (duration and memory limits,
   always keyframe-aligned) that starts automatically; "Save last N s" writes a clip without
   re-encoding while capture continues; several saves can run at once. Saved replays appear in Clips.
+- **Audio**: system sound (WASAPI loopback) and microphone in recordings and replays, AAC 48 kHz
+  stereo, on the same clock as video. Track 1 is the mix; optional separate tracks per source;
+  per-source volume; microphone mute button and hotkey (Alt+F7). Game-only audio is listed as not
+  available yet (needs game detection).
 - **Global hotkeys** (Windows): save replay (Alt+F10), start/stop recording (Alt+F9) and open Luhave
   (Alt+F6) work system-wide; Settings shows whether each shortcut is active or taken by another
   program; optional confirmation sound. Shortcuts for not-yet-built actions are marked as such.

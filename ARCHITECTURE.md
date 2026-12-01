@@ -180,6 +180,25 @@ luhave-muxer thread
   lanes read-lock and per-lane locks.
 - Sinks that fail are detached and their error is reported when they are stopped.
 
+### 2.2.2c Audio (implemented, Windows)
+
+```
+WASAPI loopback (default output) ─┐  QPC-stamped 48 kHz f32 stereo blocks
+WASAPI capture (default mic) ─────┤  → SampleTimeline per source (placed by timestamp)
+                                  ▼
+            mixer thread (150 ms behind real time, 1024-sample frames)
+              track 0 = mix · track 1..n = single sources (if separate)
+              volume per source · mic mute
+                                  ▼
+            AAC encoder set per bitrate → sinks (same SharedSinks as the video lane)
+```
+
+- All packets are `TimedPacket { key: Video | Audio(n), origin_us, t_us }` on the engine
+  clock (`Clock`). The muxer offsets each stream by a constant, in its own time base, so the
+  file starts at the first video keyframe and stays monotonic.
+- A file's track layout is fixed when it starts. Audio-setting changes apply to consumers
+  started later; the replay buffer restarts to pick them up.
+
 ### 2.2.3 Crash recovery (implemented)
 
 - On start, the recording's path is added to `recording-journal.json` in the data folder

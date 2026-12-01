@@ -6,8 +6,9 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested · `[?]`
 1. Fresh checkout: `powershell -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1` (pinned, SHA-256 verified).
 2. Ship FFmpeg DLLs next to `luhave.exe` for direct launches (today only `cargo run`/`tauri dev`
    get them via the runner).
-3. Audio (Phase 6): WASAPI tracks into the same lanes/sinks.
-4. Verify hotkeys inside real fullscreen games (incl. ones running as administrator; see Phase 6 notes).
+3. Verify hotkeys and capture inside real fullscreen games (incl. ones running as administrator).
+4. Precise A/V sync test with a known visual + audio event in the captured content.
+5. Phase 5 profile editor UI, then the clip library player (Phase 8).
 5. Pause/resume; optional faststart finalize on normal stop (`remux::remux_to_mp4` exists).
 
 Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-capture -p luhave-engine`
@@ -102,8 +103,25 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [ ] Encoder parameter read-back + `ffprobe` verification tests
 
 ## Phase 6 — Audio & hotkeys
-- [ ] WASAPI system loopback, process loopback (game track), mic; PipeWire / PulseAudio
-- [ ] Per-track volume, separate tracks, mic mute
+- [x] WASAPI shared-mode capture (`luhave-audio`): system loopback + default microphone, converted by
+      Windows to 48 kHz float stereo, QPC-timestamped; reconnects after device errors; status per source
+- [x] Engine clock (`luhave-core::clock`): Instant (video) and QPC (audio) on one µs timeline
+- [x] Sample timeline per source (place by timestamp, silence for gaps, late data dropped; 5 tests)
+- [x] Mixer 150 ms behind real time → track 0 = mix, plus one track per source when "separate tracks"
+      is on and >1 source; per-source volume; mic mute (zeroes mic samples, tracks stay continuous)
+- [x] AAC encoding (FFmpeg native, LGPL), one encoder set per requested bitrate (replay and recording
+      profiles keep their own audio bitrate)
+- [x] Timed multi-stream packets through ring, recordings, saves; multi-stream muxer with per-stream offsets
+- [x] UI: Audio section (system/mic toggles, volume, status badges, mute button, separate tracks);
+      mic-mute hotkey (Alt+F7)
+- [x] Verified: loopback captures played sound; A/V placement test (+61…+76 ms incl. playback start
+      latency); in the app: replay with 3 tracks (mix/system/mic), muted mic → silent tracks
+- [ ] Game-only audio (process loopback) — needs game detection (Phase 7)
+- [ ] Device selection (non-default devices), device names in the UI
+- [ ] Opus (currently reported as unsupported)
+- [ ] Track names in the MP4 (Mix / System / Microphone)
+- [ ] Audio settings changed during a recording apply only after it ends (file track layout is fixed)
+- [ ] PipeWire / PulseAudio (Linux)
 - [x] Hotkey parsing, canonical form, in-app conflict detection, capture UI, reset to defaults
 - [x] Windows global hotkeys (`luhave-hotkeys`): RegisterHotKey on a message-loop thread, MOD_NOREPEAT,
       per-action status (Active / Used by another app / Not available yet) shown in Settings,

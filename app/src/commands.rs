@@ -110,6 +110,8 @@ pub async fn save_settings(
     luhave_settings::save(&state.paths.settings_file(), &settings)?;
     crate::apply_window_theme(&app, &settings);
     *state.settings() = settings.clone();
+    // Audio sources for consumers started from now on.
+    crate::audio::apply(&app);
     // Start/stop/restart the replay buffer if its settings changed (no-op otherwise).
     crate::replay::apply_async(&app);
     // Re-register global shortcuts (fast; done on a worker so the UI never waits on it).

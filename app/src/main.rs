@@ -1,6 +1,7 @@
 // Release builds are GUI apps on Windows: no console window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod audio;
 mod commands;
 mod hotkeys;
 mod logging;
@@ -65,6 +66,8 @@ fn run() -> Result<(), String> {
             commands::dismiss_notices,
             replay::replay_state,
             hotkeys::hotkeys_state,
+            audio::audio_state,
+            audio::set_mic_muted,
             replay::save_replay,
             recording::recording_state,
             recording::start_recording,
@@ -81,6 +84,7 @@ fn run() -> Result<(), String> {
         .setup(move |app| {
             #[cfg(windows)]
             app.manage(luhave_engine::Engine::new());
+            audio::apply(app.handle());
             build_tray(app.handle())?;
             spawn_encoder_probe(app.handle().clone());
             hotkeys::init(app.handle());

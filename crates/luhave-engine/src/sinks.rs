@@ -1,123 +1,141 @@
-//! Packet consumers attached to an encoder lane.
+//! Packet consumers. A sink is shared (`SharedSink`) because both the video lane and the
+//! audio pipeline deliver into the same recording file or replay ring.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
-use luhave_media::hw::{EncodedPacket, StreamParams};
 use luhave_media::mux::{Mp4Muxer, MuxLayout};
+use luhave_media::packet::StreamParams;
 
+use crate::packet::{StreamKey, TimedPacket};
 use crate::ring::{ReplayRing, RingPacket};
 use crate::{EngineError, Result};
 
-impl RingPacket for EncodedPacket {
-    fn ts(&self) -> i64 {
-        self.pts()
-    }
-    fn is_keyframe(&self) -> bool {
-        EncodedPacket::is_keyframe(self)
-    }
-    fn byte_size(&self) -> usize {
-        self.size()
-    }
+/// Receives packets on the producer's thread (video pacer or audio mixer); must not block
+/// for long. Errors are kept by the sink and reported by `finish`.
+pub(crate) trait Sink: Send {
+    fn packet(&mut self, p: &Arc<TimedPacket>);
+    fn finish(&mut self) -> Result<SinkEnd>;
 }
 
-/// Something that receives every encoded packet of a lane, on the lane's pacer thread.
-/// Must not block for long.
-pub(crate) trait Sink: Send {
-    fn packet(&mut self, p: &Arc<EncodedPacket>) -> Result<()>;
-    /// Called once when the sink is detached or the lane stops.
-    fn finish(self: Box<Self>) -> Result<SinkEnd>;
+pub(crate) type SharedSink = Arc<Mutex<Box<dyn Sink>>>;
+
+pub(crate) fn shared(s: impl Sink + 'static) -> SharedSink {
+    Arc::new(Mutex::new(Box::new(s)))
+}
+
+pub(crate) fn lock_sink(s: &SharedSink) -> std::sync::MutexGuard<'_, Box<dyn Sink>> {
+    s.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 #[derive(Debug, Default, Clone, Copy)]
 pub(crate) struct SinkEnd {
-    pub packets: u64,
+    pub video_frames: u64,
     pub bytes: u64,
 }
 
-pub(crate) type SharedRing = Arc<Mutex<ReplayRing<EncodedPacket>>>;
+pub(crate) type SharedRing = Arc<Mutex<ReplayRing<TimedPacket>>>;
 
 /// Feeds the instant-replay ring.
 pub(crate) struct RingSink(pub SharedRing);
 
 impl Sink for RingSink {
-    fn packet(&mut self, p: &Arc<EncodedPacket>) -> Result<()> {
+    fn packet(&mut self, p: &Arc<TimedPacket>) {
         self.0
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .push(p.clone());
-        Ok(())
     }
-    fn finish(self: Box<Self>) -> Result<SinkEnd> {
+    fn finish(&mut self) -> Result<SinkEnd> {
         Ok(SinkEnd::default())
     }
 }
 
-/// Packets buffered between the encoder and the disk writer (~4 s at 60 fps).
-const FILE_QUEUE: usize = 256;
+/// Packets buffered between producers and the disk writer (~3 s of video + audio).
+const FILE_QUEUE: usize = 512;
 
-/// Writes a fragmented MP4 on its own thread. Packets before the first keyframe are
-/// skipped so the file is decodable from its first frame.
+/// Writes a fragmented MP4 on its own thread. Nothing is written before the first video
+/// keyframe, so the file is decodable from its first frame.
 pub(crate) struct FileSink {
-    tx: Option<SyncSender<Arc<EncodedPacket>>>,
-    handle: Option<JoinHandle<Result<u64>>>,
+    tx: Option<SyncSender<Arc<TimedPacket>>>,
+    handle: Option<JoinHandle<Result<(u64, u64)>>>,
     started: bool,
-    packets: u64,
+    error: Option<EngineError>,
 }
 
 impl FileSink {
-    pub fn create(path: PathBuf, stream: &StreamParams) -> Result<Self> {
-        let mut muxer = Mp4Muxer::create(&path, stream, MuxLayout::Fragmented)?;
-        let (tx, rx) = sync_channel::<Arc<EncodedPacket>>(FILE_QUEUE);
+    pub fn create(path: PathBuf, streams: &[(StreamKey, Arc<StreamParams>)]) -> Result<Self> {
+        let params: Vec<&StreamParams> = streams.iter().map(|(_, p)| p.as_ref()).collect();
+        let mut muxer = Mp4Muxer::create(&path, &params, MuxLayout::Fragmented)?;
+        let index: HashMap<StreamKey, usize> = streams
+            .iter()
+            .enumerate()
+            .map(|(i, (k, _))| (*k, i))
+            .collect();
+        let (tx, rx) = sync_channel::<Arc<TimedPacket>>(FILE_QUEUE);
         let handle = std::thread::Builder::new()
             .name("luhave-muxer".into())
-            .spawn(move || -> Result<u64> {
+            .spawn(move || -> Result<(u64, u64)> {
+                let mut video_frames = 0u64;
                 for p in rx {
-                    muxer.write(&p)?;
+                    let Some(&i) = index.get(&p.key) else {
+                        continue;
+                    };
+                    if muxer.write(i, &p.pkt, p.origin_us)? && p.key == StreamKey::Video {
+                        video_frames += 1;
+                    }
                 }
-                Ok(muxer.finish()?.bytes)
+                Ok((muxer.finish()?.bytes, video_frames))
             })
             .map_err(|e| EngineError::Internal(format!("spawning muxer: {e}")))?;
         Ok(Self {
             tx: Some(tx),
             handle: Some(handle),
             started: false,
-            packets: 0,
+            error: None,
         })
     }
 }
 
 impl Sink for FileSink {
-    fn packet(&mut self, p: &Arc<EncodedPacket>) -> Result<()> {
+    fn packet(&mut self, p: &Arc<TimedPacket>) {
+        if self.error.is_some() {
+            return;
+        }
         if !self.started {
             if !p.is_keyframe() {
-                return Ok(());
+                return;
             }
             self.started = true;
         }
-        let tx = self
-            .tx
-            .as_ref()
-            .ok_or_else(|| EngineError::Internal("file sink closed".into()))?;
-        // Blocks only if the disk is ~4 s behind; that backpressure is intended.
-        tx.send(p.clone())
-            .map_err(|_| EngineError::Internal("the file writer stopped unexpectedly".into()))?;
-        self.packets += 1;
-        Ok(())
+        let Some(tx) = self.tx.as_ref() else { return };
+        // Blocks only if the disk is seconds behind; that backpressure is intended.
+        if tx.send(p.clone()).is_err() {
+            self.error = Some(EngineError::Internal(
+                "the file writer stopped unexpectedly".into(),
+            ));
+            tracing::error!("file writer stopped; recording data is being lost");
+        }
     }
 
-    fn finish(mut self: Box<Self>) -> Result<SinkEnd> {
+    fn finish(&mut self) -> Result<SinkEnd> {
         drop(self.tx.take());
-        let bytes = match self.handle.take() {
-            Some(h) => h
-                .join()
-                .map_err(|_| EngineError::Internal("muxer thread panicked".into()))??,
-            None => 0,
+        let joined = match self.handle.take() {
+            Some(h) => Some(
+                h.join()
+                    .map_err(|_| EngineError::Internal("muxer thread panicked".into()))?,
+            ),
+            None => None,
         };
+        if let Some(e) = self.error.take() {
+            return Err(e);
+        }
+        let (bytes, video_frames) = joined.transpose()?.unwrap_or((0, 0));
         Ok(SinkEnd {
-            packets: self.packets,
+            video_frames,
             bytes,
         })
     }

@@ -19,11 +19,17 @@ pub type Result<T> = std::result::Result<T, EngineError>;
 pub mod ring;
 
 #[cfg(windows)]
+mod audio;
+#[cfg(windows)]
 mod engine;
 #[cfg(windows)]
 mod lane;
 #[cfg(windows)]
+mod packet;
+#[cfg(windows)]
 mod sinks;
 
+#[cfg(windows)]
+pub use audio::{AudioSettings, AudioSourceStatus};
 #[cfg(windows)]
 pub use engine::{Engine, RecordingSpec, RecordingSummary, ReplaySaved, ReplaySpec, ReplayStatus};

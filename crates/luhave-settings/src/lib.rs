@@ -239,11 +239,12 @@ pub struct AudioSources {
 impl Default for AudioSources {
     fn default() -> Self {
         Self {
-            game: AudioSource::default(),
-            system: AudioSource {
+            // Game-only audio needs game detection (Phase 7); off until it exists.
+            game: AudioSource {
                 enabled: false,
                 ..AudioSource::default()
             },
+            system: AudioSource::default(),
             microphone: AudioSource {
                 enabled: false,
                 ..AudioSource::default()

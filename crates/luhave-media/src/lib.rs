@@ -5,14 +5,15 @@
 //! FFmpeg. Whether an encoder actually *works* on this machine is a separate question,
 //! answered by the encoder probe (Phase 3), which opens real encoder sessions.
 
+pub mod audio;
 pub mod encoders;
 mod error;
 mod ffi;
 #[cfg(windows)]
 pub mod hw;
 mod log;
-#[cfg(windows)]
 pub mod mux;
+pub mod packet;
 pub mod probe;
 pub mod remux;
 

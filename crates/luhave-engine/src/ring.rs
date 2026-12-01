@@ -28,6 +28,9 @@ pub struct ReplayRing<P> {
     /// Sequence numbers of keyframes currently in the buffer, oldest first.
     keyframes: VecDeque<u64>,
     bytes: usize,
+    /// Highest timestamp seen. Streams (video/audio) arrive slightly out of time order, so
+    /// the last packet is not necessarily the newest.
+    newest: i64,
     /// Time base: `ts` units per second.
     units_per_sec: i64,
     max_units: i64,
@@ -42,6 +45,7 @@ impl<P: RingPacket> ReplayRing<P> {
             base_seq: 0,
             keyframes: VecDeque::new(),
             bytes: 0,
+            newest: i64::MIN,
             units_per_sec: units_per_sec.max(1),
             max_units: (max_secs * units_per_sec as f64).ceil() as i64,
             max_bytes,
@@ -57,12 +61,17 @@ impl<P: RingPacket> ReplayRing<P> {
                 .push_back(self.base_seq + self.packets.len() as u64);
         }
         self.bytes += p.byte_size();
+        self.newest = self.newest.max(p.ts());
         self.packets.push_back(p);
         self.evict();
     }
 
     fn newest_ts(&self) -> i64 {
-        self.packets.back().map_or(0, |p| p.ts())
+        if self.packets.is_empty() {
+            0
+        } else {
+            self.newest
+        }
     }
 
     fn ts_at_seq(&self, seq: u64) -> i64 {
@@ -103,9 +112,9 @@ impl<P: RingPacket> ReplayRing<P> {
 
     /// Length of video currently buffered, in seconds.
     pub fn buffered_secs(&self) -> f64 {
-        match (self.packets.front(), self.packets.back()) {
-            (Some(a), Some(b)) => (b.ts() - a.ts() + 1) as f64 / self.units_per_sec as f64,
-            _ => 0.0,
+        match self.packets.front() {
+            Some(a) => (self.newest - a.ts() + 1) as f64 / self.units_per_sec as f64,
+            None => 0.0,
         }
     }
 
@@ -141,12 +150,6 @@ impl<P: RingPacket> ReplayRing<P> {
                 .collect(),
             None => Vec::new(),
         }
-    }
-
-    pub fn clear(&mut self) {
-        self.packets.clear();
-        self.keyframes.clear();
-        self.bytes = 0;
     }
 }
 

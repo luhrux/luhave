@@ -1,20 +1,28 @@
-//! The engine: one display capture shared by all encoder lanes, the instant-replay buffer
-//! and manual recordings.
+//! The engine: one display capture and one audio pipeline shared by all consumers (the
+//! instant-replay buffer and manual recordings).
+//!
+//! Lock order (never violated): engine `inner` → audio outputs → lane sinks → a sink →
+//! the replay ring.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
 use luhave_capture::{CaptureOptions, D3dDevice, DisplayCapture, Monitor};
+use luhave_core::clock::Clock;
 use luhave_media::Backend;
 use luhave_media::mux::{Mp4Muxer, MuxLayout};
-use luhave_settings::RecordingProfile;
+use luhave_media::packet::StreamParams;
+use luhave_settings::{AudioCodec, RecordingProfile};
 use serde::Serialize;
 
+use crate::audio::{AudioPipeline, AudioSettings, AudioSourceStatus};
 use crate::lane::{Lane, LaneConfig, StatsSnapshot, lock};
+use crate::packet::StreamKey;
 use crate::ring::ReplayRing;
-use crate::sinks::{FileSink, RingSink, SharedRing};
+use crate::sinks::{FileSink, RingSink, SharedRing, SharedSink, lock_sink, shared};
 use crate::{EngineError, Result};
 
 pub struct RecordingSpec {
@@ -43,8 +51,9 @@ pub struct RecordingSummary {
     pub duration_secs: f64,
     /// Whether the recording shared the replay buffer's encoder (no extra encoding work).
     pub shared_encoder: bool,
+    pub audio_tracks: u32,
     pub captured_frames: u64,
-    /// Frames written to the file.
+    /// Video frames written to the file.
     pub encoded_frames: u64,
     pub repeated_frames: u64,
     pub superseded_frames: u64,
@@ -65,6 +74,7 @@ pub struct ReplayStatus {
     pub width: u32,
     pub height: u32,
     pub fps: u32,
+    pub audio_tracks: u32,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -77,19 +87,27 @@ pub struct ReplaySaved {
     pub height: u32,
     pub fps: u32,
     pub encoder: &'static str,
+    pub audio_tracks: u32,
+}
+
+/// A consumer attached to the video lane and (optionally) the audio pipeline.
+struct Attachment {
+    lane: Arc<Lane>,
+    lane_sink: u64,
+    audio_sink: Option<u64>,
+    sink: SharedSink,
+    streams: Vec<(StreamKey, Arc<StreamParams>)>,
 }
 
 struct ReplayState {
-    lane: Arc<Lane>,
+    att: Attachment,
     ring: SharedRing,
-    sink_id: u64,
     target_secs: u32,
     max_bytes: usize,
 }
 
 struct RecordingState {
-    lane: Arc<Lane>,
-    sink_id: u64,
+    att: Attachment,
     output: PathBuf,
     started: Instant,
     stats_at_start: StatsSnapshot,
@@ -101,24 +119,66 @@ struct Inner {
     device: Option<D3dDevice>,
     capture: Option<DisplayCapture>,
     display: (u32, u32),
+    audio: Option<AudioPipeline>,
     replay: Option<ReplayState>,
     recording: Option<RecordingState>,
 }
 
 /// Thread-safe facade; all methods may be called from any thread.
-#[derive(Default)]
 pub struct Engine {
     inner: Mutex<Inner>,
     /// Lanes fed by the capture callback.
     lanes: Arc<RwLock<Vec<Arc<Lane>>>>,
+    clock: Clock,
+    audio_settings: Mutex<AudioSettings>,
+    mic_muted: Arc<AtomicBool>,
+}
+
+impl Default for Engine {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Engine {
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            inner: Mutex::default(),
+            lanes: Arc::default(),
+            clock: Clock::new(),
+            audio_settings: Mutex::new(AudioSettings {
+                system: Some(1.0),
+                microphone: None,
+                separate_tracks: true,
+            }),
+            mic_muted: Arc::default(),
+        }
     }
 
-    /// Start the shared capture if needed; returns the device and display size.
+    /// Audio sources for consumers started from now on. Running consumers keep the audio
+    /// layout they started with (a file's track list cannot change mid-file).
+    pub fn set_audio_settings(&self, s: AudioSettings) {
+        *lock(&self.audio_settings) = s;
+    }
+
+    pub fn set_mic_muted(&self, muted: bool) {
+        self.mic_muted.store(muted, Ordering::SeqCst);
+    }
+
+    pub fn mic_muted(&self) -> bool {
+        self.mic_muted.load(Ordering::SeqCst)
+    }
+
+    pub fn audio_status(&self) -> Vec<AudioSourceStatus> {
+        lock(&self.inner)
+            .audio
+            .as_ref()
+            .map(AudioPipeline::status)
+            .unwrap_or_default()
+    }
+
+    // ---------------------------------------------------------------- shared resources
+
     fn ensure_capture(&self, inner: &mut Inner) -> Result<(D3dDevice, (u32, u32))> {
         if let (Some(d), Some(_)) = (&inner.device, &inner.capture) {
             return Ok((d.clone(), inner.display));
@@ -147,45 +207,163 @@ impl Engine {
         Ok((device, display))
     }
 
-    fn add_lane(&self, inner: &mut Inner, config: LaneConfig) -> Result<Arc<Lane>> {
+    fn lane_for(&self, inner: &mut Inner, config: &LaneConfig) -> Result<(Arc<Lane>, bool)> {
+        let existing = [
+            inner.replay.as_ref().map(|r| &r.att.lane),
+            inner.recording.as_ref().map(|r| &r.att.lane),
+        ]
+        .into_iter()
+        .flatten()
+        .find(|l| &l.config == config)
+        .cloned();
+        if let Some(l) = existing {
+            return Ok((l, true));
+        }
         let (device, display) = self.ensure_capture(inner)?;
-        let lane = Lane::start(&device, display, config)?;
+        let lane = Lane::start(&device, display, config.clone(), self.clock)?;
         self.lanes
             .write()
             .unwrap_or_else(|e| e.into_inner())
             .push(lane.clone());
-        Ok(lane)
+        Ok((lane, false))
     }
 
-    /// Stop and remove a lane if neither replay nor recording uses it any more; stop the
-    /// capture when no lanes remain.
-    fn release_lane(&self, inner: &mut Inner, lane: &Arc<Lane>) -> Result<()> {
-        let in_use = inner
+    /// The audio pipeline for new consumers, (re)created if the settings changed and nobody
+    /// uses the current one. `None` if no source is enabled.
+    fn audio_for(&self, inner: &mut Inner) -> Result<Option<()>> {
+        let wanted = lock(&self.audio_settings).clone();
+        if let Some(p) = &inner.audio
+            && (p.settings == wanted || !p.is_unused())
+        {
+            if p.settings != wanted {
+                tracing::info!(
+                    "audio settings changed; they apply once the current recording/replay restarts"
+                );
+            }
+            return Ok(Some(()));
+        }
+        inner.audio = None;
+        if !wanted.any_source() {
+            return Ok(None);
+        }
+        inner.audio = Some(AudioPipeline::start(
+            wanted,
+            self.clock,
+            self.mic_muted.clone(),
+        )?);
+        Ok(Some(()))
+    }
+
+    /// Attach a sink to `lane` and to the audio pipeline. `prefill` runs with both producers
+    /// paused (used to start a recording from the replay ring without gaps).
+    fn attach(
+        &self,
+        inner: &mut Inner,
+        lane: Arc<Lane>,
+        audio: Option<&luhave_settings::AudioEncoding>,
+        make_sink: impl FnOnce(&[(StreamKey, Arc<StreamParams>)]) -> Result<SharedSink>,
+        prefill: impl FnOnce(&SharedSink),
+    ) -> Result<Attachment> {
+        let mut streams = vec![(StreamKey::Video, lane.stream.clone())];
+        let audio_bitrate = match audio {
+            Some(a) if self.audio_for(inner)?.is_some() => {
+                if a.codec != AudioCodec::Aac {
+                    return Err(EngineError::Invalid(
+                        "Opus audio is not supported yet; choose AAC in the profile.".into(),
+                    ));
+                }
+                Some(a.bitrate_kbps)
+            }
+            _ => None,
+        };
+        // The file/ring sink needs the audio stream descriptions, which exist only once the
+        // audio encoders are created. So attach a forwarding slot to the audio output first
+        // (this creates the encoders and returns their streams), then create the real sink
+        // and plug it into the slot.
+        let pipeline = inner.audio.as_ref().filter(|_| audio_bitrate.is_some());
+        let sink_cell: Arc<Mutex<Option<SharedSink>>> = Arc::default();
+        let audio_streams = match (pipeline, audio_bitrate) {
+            (Some(p), Some(b)) => {
+                let forward = shared(Forward(sink_cell.clone()));
+                let (id, s) = p.attach(b, forward)?;
+                Some((id, s))
+            }
+            _ => None,
+        };
+        if let Some((_, s)) = &audio_streams {
+            streams.extend(s.iter().cloned());
+        }
+        let sink = match make_sink(&streams) {
+            Ok(s) => s,
+            Err(e) => {
+                if let (Some(p), Some((id, _))) = (pipeline, &audio_streams) {
+                    p.detach(*id);
+                }
+                return Err(e);
+            }
+        };
+        // Wire the sink in with both producers paused, then prefill.
+        let lane_sink = {
+            let attach_all = || {
+                lane.with_sinks(|sinks| {
+                    prefill(&sink);
+                    *lock(&sink_cell) = Some(sink.clone());
+                    sinks.add(sink.clone())
+                })
+            };
+            match pipeline {
+                Some(p) => p.with_outputs_locked(attach_all),
+                None => attach_all(),
+            }
+        };
+        Ok(Attachment {
+            lane,
+            lane_sink,
+            audio_sink: audio_streams.map(|(id, _)| id),
+            sink,
+            streams,
+        })
+    }
+
+    /// Detach from producers, finish the sink, release lane/capture/audio if unused.
+    fn detach(&self, inner: &mut Inner, att: Attachment) -> Result<crate::sinks::SinkEnd> {
+        att.lane.detach(att.lane_sink);
+        if let (Some(p), Some(id)) = (&inner.audio, att.audio_sink) {
+            p.detach(id);
+        }
+        let end = lock_sink(&att.sink).finish();
+        // Release the lane if nobody else uses it.
+        let lane_in_use = inner
             .replay
             .as_ref()
-            .is_some_and(|r| Arc::ptr_eq(&r.lane, lane))
+            .is_some_and(|r| Arc::ptr_eq(&r.att.lane, &att.lane))
             || inner
                 .recording
                 .as_ref()
-                .is_some_and(|r| Arc::ptr_eq(&r.lane, lane));
-        if in_use {
-            return Ok(());
+                .is_some_and(|r| Arc::ptr_eq(&r.att.lane, &att.lane));
+        let mut release = Ok(());
+        if !lane_in_use {
+            self.lanes
+                .write()
+                .unwrap_or_else(|e| e.into_inner())
+                .retain(|l| !Arc::ptr_eq(l, &att.lane));
+            release = att.lane.stop();
+            if self
+                .lanes
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .is_empty()
+            {
+                inner.capture = None; // stops WGC
+                inner.device = None;
+            }
         }
-        self.lanes
-            .write()
-            .unwrap_or_else(|e| e.into_inner())
-            .retain(|l| !Arc::ptr_eq(l, lane));
-        let result = lane.stop();
-        if self
-            .lanes
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .is_empty()
-        {
-            inner.capture = None; // stops WGC
-            inner.device = None;
+        if inner.audio.as_ref().is_some_and(AudioPipeline::is_unused) {
+            inner.audio = None;
         }
-        result
+        let end = end?;
+        release?;
+        Ok(end)
     }
 
     // ---------------------------------------------------------------- instant replay
@@ -201,31 +379,66 @@ impl Engine {
             video: spec.profile.video.clone(),
             backend: spec.backend,
         };
-        // Share the recording's lane if it encodes exactly the same way.
-        let lane = match inner.recording.as_ref().filter(|r| r.lane.config == config) {
-            Some(r) => r.lane.clone(),
-            None => self.add_lane(&mut inner, config)?,
-        };
+        let (lane, _) = self.lane_for(&mut inner, &config)?;
         let ring: SharedRing = Arc::new(Mutex::new(ReplayRing::new(
-            lane.stream.units_per_sec(),
+            1_000_000,
             f64::from(spec.duration_secs),
             spec.max_memory_bytes,
         )));
-        let sink_id = lane.with_sinks(|s| s.add(Box::new(RingSink(ring.clone()))));
+        let ring_for_sink = ring.clone();
+        let att = match self.attach(
+            &mut inner,
+            lane.clone(),
+            Some(&spec.profile.audio),
+            |_| Ok(shared(RingSink(ring_for_sink))),
+            |_| {},
+        ) {
+            Ok(a) => a,
+            Err(e) => {
+                self.release_unused_lane(&mut inner, &lane);
+                return Err(e);
+            }
+        };
         tracing::info!(
             secs = spec.duration_secs,
-            max_mb = spec.max_memory_bytes / 1_048_576,
             encoder = lane.encoder_name,
+            audio_tracks = att.streams.len() - 1,
             "instant replay started"
         );
         inner.replay = Some(ReplayState {
-            lane,
+            att,
             ring,
-            sink_id,
             target_secs: spec.duration_secs,
             max_bytes: spec.max_memory_bytes,
         });
         Ok(())
+    }
+
+    fn release_unused_lane(&self, inner: &mut Inner, lane: &Arc<Lane>) {
+        let used = inner
+            .replay
+            .as_ref()
+            .is_some_and(|r| Arc::ptr_eq(&r.att.lane, lane))
+            || inner
+                .recording
+                .as_ref()
+                .is_some_and(|r| Arc::ptr_eq(&r.att.lane, lane));
+        if !used {
+            self.lanes
+                .write()
+                .unwrap_or_else(|e| e.into_inner())
+                .retain(|l| !Arc::ptr_eq(l, lane));
+            let _ = lane.stop();
+            if self
+                .lanes
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .is_empty()
+            {
+                inner.capture = None;
+                inner.device = None;
+            }
+        }
     }
 
     pub fn stop_replay(&self) -> Result<()> {
@@ -233,10 +446,9 @@ impl Engine {
         let Some(r) = inner.replay.take() else {
             return Ok(());
         };
-        let detach = r.lane.detach(r.sink_id).map(|_| ());
-        let release = self.release_lane(&mut inner, &r.lane);
+        let result = self.detach(&mut inner, r.att).map(|_| ());
         tracing::info!("instant replay stopped");
-        detach.and(release)
+        result
     }
 
     pub fn replay_status(&self) -> ReplayStatus {
@@ -250,10 +462,11 @@ impl Engine {
                     buffered_secs: ring.buffered_secs(),
                     buffered_bytes: ring.bytes(),
                     max_bytes: r.max_bytes,
-                    encoder: Some(r.lane.encoder_name),
-                    width: r.lane.out_size.0,
-                    height: r.lane.out_size.1,
-                    fps: r.lane.fps,
+                    encoder: Some(r.att.lane.encoder_name),
+                    width: r.att.lane.out_size.0,
+                    height: r.att.lane.out_size.1,
+                    fps: r.att.lane.fps,
+                    audio_tracks: (r.att.streams.len() - 1) as u32,
                 }
             }
             None => ReplayStatus {
@@ -266,6 +479,7 @@ impl Engine {
                 width: 0,
                 height: 0,
                 fps: 0,
+                audio_tracks: 0,
             },
         }
     }
@@ -278,14 +492,14 @@ impl Engine {
         secs: f64,
         output: PathBuf,
     ) -> Result<JoinHandle<Result<ReplaySaved>>> {
-        let (snapshot, stream, lane) = {
+        let (snapshot, streams, lane) = {
             let inner = lock(&self.inner);
             let r = inner
                 .replay
                 .as_ref()
                 .ok_or_else(|| EngineError::Invalid("instant replay is not running".into()))?;
             let snapshot = lock(&r.ring).snapshot(secs);
-            (snapshot, r.lane.stream.clone(), r.lane.clone())
+            (snapshot, r.att.streams.clone(), r.att.lane.clone())
         };
         if snapshot.is_empty() {
             return Err(EngineError::Invalid(
@@ -307,23 +521,29 @@ impl Engine {
                     std::fs::create_dir_all(dir)
                         .map_err(|e| EngineError::Invalid(format!("cannot create {}: {e}", dir.display())))?;
                 }
-                let mut mux = Mp4Muxer::create(&output, &stream, MuxLayout::Faststart)?;
+                let params: Vec<&StreamParams> = streams.iter().map(|(_, p)| p.as_ref()).collect();
+                let mut mux = Mp4Muxer::create(&output, &params, MuxLayout::Faststart)?;
+                let (mut first_us, mut last_us, mut frames) = (None, 0i64, 0u64);
                 for p in &snapshot {
-                    mux.write(p)?;
+                    let Some(i) = streams.iter().position(|(k, _)| *k == p.key) else { continue };
+                    if mux.write(i, &p.pkt, p.origin_us)? && p.key == StreamKey::Video {
+                        frames += 1;
+                        first_us.get_or_insert(p.t_us);
+                        last_us = last_us.max(p.t_us);
+                    }
                 }
                 let stats = mux.finish()?;
-                let first = snapshot.first().map_or(0, |p| p.pts());
-                let last = snapshot.iter().map(|p| p.pts()).max().unwrap_or(first);
-                let units = stream.units_per_sec().max(1) as f64;
+                let frame_us = 1_000_000 / i64::from(fps.max(1));
                 let saved = ReplaySaved {
                     output,
-                    duration_secs: (last - first + 1) as f64 / units,
-                    frames: snapshot.len() as u64,
+                    duration_secs: (last_us - first_us.unwrap_or(last_us) + frame_us) as f64 / 1e6,
+                    frames,
                     bytes: stats.bytes,
                     width,
                     height,
                     fps,
                     encoder,
+                    audio_tracks: (streams.len() - 1) as u32,
                 };
                 tracing::info!(file = %saved.output.display(), secs = saved.duration_secs, ms = started.elapsed().as_millis() as u64, "replay saved");
                 Ok(saved)
@@ -349,46 +569,44 @@ impl Engine {
             video: spec.profile.video.clone(),
             backend: spec.backend,
         };
-        let shared = inner
+        let (lane, shared_lane) = self.lane_for(&mut inner, &config)?;
+        // Sharing with the replay: start from the most recent buffered keyframe (video and
+        // audio), so the recording begins immediately and decodes from its first frame.
+        let ring = inner
             .replay
             .as_ref()
-            .filter(|r| r.lane.config == config)
-            .map(|r| (r.lane.clone(), r.ring.clone()));
-        let (lane, sink_id, is_shared) = match shared {
-            Some((lane, ring)) => {
-                // Same encoder as the replay buffer: attach to it and start from the most
-                // recent keyframe already encoded, so no extra encoder session is needed.
-                let mut sink = FileSink::create(spec.output.clone(), &lane.stream)?;
-                let id = lane.with_sinks(|sinks| -> Result<u64> {
-                    use crate::sinks::Sink;
-                    for p in lock(&ring).since_last_keyframe() {
-                        sink.packet(&p)?;
+            .filter(|r| Arc::ptr_eq(&r.att.lane, &lane))
+            .map(|r| r.ring.clone());
+        let output = spec.output.clone();
+        let att = self.attach(
+            &mut inner,
+            lane.clone(),
+            Some(&spec.profile.audio),
+            |streams| Ok(shared(FileSink::create(output, streams)?)),
+            |sink| {
+                if let Some(ring) = &ring {
+                    let prefill = lock(ring).since_last_keyframe();
+                    let mut s = lock_sink(sink);
+                    for p in &prefill {
+                        s.packet(p);
                     }
-                    Ok(sinks.add(Box::new(sink)))
-                })?;
-                (lane, id, true)
-            }
-            None => {
-                let lane = self.add_lane(&mut inner, config)?;
-                let sink = match FileSink::create(spec.output.clone(), &lane.stream) {
-                    Ok(s) => s,
-                    Err(e) => {
-                        let _ = self.release_lane(&mut inner, &lane);
-                        return Err(e);
-                    }
-                };
-                let id = lane.with_sinks(|s| s.add(Box::new(sink)));
-                (lane, id, false)
+                }
+            },
+        );
+        let att = match att {
+            Ok(a) => a,
+            Err(e) => {
+                self.release_unused_lane(&mut inner, &lane);
+                return Err(e);
             }
         };
-        tracing::info!(output = %spec.output.display(), encoder = lane.encoder_name, shared = is_shared, "recording started");
+        tracing::info!(output = %spec.output.display(), encoder = lane.encoder_name, shared = shared_lane, audio_tracks = att.streams.len() - 1, "recording started");
         inner.recording = Some(RecordingState {
             stats_at_start: lane.stats.snapshot(),
-            lane,
-            sink_id,
+            att,
             output: spec.output,
             started: Instant::now(),
-            shared: is_shared,
+            shared: shared_lane,
         });
         Ok(())
     }
@@ -404,21 +622,21 @@ impl Engine {
             .take()
             .ok_or_else(|| EngineError::Invalid("nothing is recording".into()))?;
         let duration = rec.started.elapsed();
-        let stats = rec.lane.stats.snapshot().since(rec.stats_at_start);
-        let end = rec.lane.detach(rec.sink_id);
-        let release = self.release_lane(&mut inner, &rec.lane);
-        let end = end?;
-        release?;
+        let lane = rec.att.lane.clone();
+        let audio_tracks = (rec.att.streams.len() - 1) as u32;
+        let stats = lane.stats.snapshot().since(rec.stats_at_start);
+        let end = self.detach(&mut inner, rec.att)?;
         let summary = RecordingSummary {
             output: rec.output,
-            encoder: rec.lane.encoder_name,
-            width: rec.lane.out_size.0,
-            height: rec.lane.out_size.1,
-            fps: rec.lane.fps,
+            encoder: lane.encoder_name,
+            width: lane.out_size.0,
+            height: lane.out_size.1,
+            fps: lane.fps,
             duration_secs: duration.as_secs_f64(),
             shared_encoder: rec.shared,
+            audio_tracks,
             captured_frames: stats.captured,
-            encoded_frames: end.packets,
+            encoded_frames: end.video_frames,
             repeated_frames: stats.repeated,
             superseded_frames: stats.superseded,
             dropped_pool_exhausted: stats.pool_exhausted,
@@ -443,5 +661,20 @@ impl Engine {
 impl Drop for Engine {
     fn drop(&mut self) {
         let _ = self.shutdown();
+    }
+}
+
+/// Audio-side placeholder that forwards to the real sink once it exists (the real sink
+/// needs the audio stream list, which exists only after the audio encoders were created).
+struct Forward(Arc<Mutex<Option<SharedSink>>>);
+
+impl crate::sinks::Sink for Forward {
+    fn packet(&mut self, p: &Arc<crate::packet::TimedPacket>) {
+        if let Some(s) = lock(&self.0).as_ref() {
+            lock_sink(s).packet(p);
+        }
+    }
+    fn finish(&mut self) -> Result<crate::sinks::SinkEnd> {
+        Ok(crate::sinks::SinkEnd::default())
     }
 }

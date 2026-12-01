@@ -6,6 +6,7 @@
   import NotYet from "../lib/NotYet.svelte";
   import RecordControl from "../lib/RecordControl.svelte";
   import ReplayControl from "../lib/ReplayControl.svelte";
+  import AudioSettings from "../lib/AudioSettings.svelte";
 
   const s = $derived(app.settings as Settings);
   const PRESET_DURATIONS = [30, 60, 120];
@@ -90,9 +91,9 @@
     <h2>Record</h2>
     <RecordControl />
     <p class="hint faint">
-      Records the primary display with the recording profile below. Video only for now: audio arrives
-      in Phase 6. Recordings are written crash-safe and appear in Clips when you stop. If the recording
-      and replay profiles encode identically, both share one encoder.
+      Records the primary display and the audio sources below, using the recording profile.
+      Recordings are written crash-safe and appear in Clips when you stop. If the recording and
+      replay profiles encode identically, both share one encoder.
     </p>
   </section>
 
@@ -186,6 +187,11 @@
         </table>
       {/if}
     </div>
+  </section>
+
+  <section class="card">
+    <h2>Audio</h2>
+    <AudioSettings />
   </section>
 
   <NotYet phase={5} what="Profile editor: codec, encoder, bitrate (Mbps), rate-control mode, presets and advanced encoder options, plus create, duplicate, import and export of profiles." />

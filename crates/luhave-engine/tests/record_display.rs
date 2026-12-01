@@ -92,7 +92,12 @@ fn probe(path: &Path) -> Probe {
         height: s["height"].as_u64().unwrap_or(0),
         rate: s["r_frame_rate"].as_str().unwrap_or_default().into(),
         frames: num(&s["nb_read_frames"]) as u64,
-        duration: num(&j["format"]["duration"]),
+        // The video stream's own duration (the container's also covers the audio tracks).
+        duration: if s["duration"].is_string() {
+            num(&s["duration"])
+        } else {
+            num(&j["format"]["duration"])
+        },
         bitrate: num(&j["format"]["bit_rate"]),
         first_is_key: first["packets"][0]["flags"]
             .as_str()
@@ -124,6 +129,82 @@ fn hw_profile(id: &str, rc: RateControl) -> (RecordingProfile, Backend) {
     };
     assert_ne!(backend, Backend::Software, "needs a hardware encoder");
     (p, backend)
+}
+
+/// (codec, sample rate, channels, duration s) of every audio stream.
+fn audio_streams(path: &Path) -> Vec<(String, u64, u64, f64)> {
+    let out = Command::new(ff_tool("ffprobe.exe"))
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "a",
+            "-show_entries",
+            "stream=codec_name,sample_rate,channels,duration",
+            "-of",
+            "json",
+        ])
+        .arg(path)
+        .output()
+        .unwrap();
+    let j: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    j["streams"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|s| {
+                    (
+                        s["codec_name"].as_str().unwrap_or_default().to_owned(),
+                        s["sample_rate"]
+                            .as_str()
+                            .and_then(|v| v.parse().ok())
+                            .unwrap_or(0),
+                        s["channels"].as_u64().unwrap_or(0),
+                        s["duration"]
+                            .as_str()
+                            .and_then(|v| v.parse().ok())
+                            .unwrap_or(0.0),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Time (s) in the file where the first sound louder than -55 dB starts.
+fn sound_onset(path: &Path) -> Option<f64> {
+    let out = Command::new(ff_tool("ffmpeg.exe"))
+        .args(["-v", "info", "-i"])
+        .arg(path)
+        .args([
+            "-map",
+            "0:a:0",
+            "-af",
+            "silencedetect=n=-55dB:d=0.2",
+            "-f",
+            "null",
+            "-",
+        ])
+        .output()
+        .unwrap();
+    let log = String::from_utf8_lossy(&out.stderr);
+    log.lines()
+        .find_map(|l| l.split("silence_end: ").nth(1))
+        .and_then(|v| v.split_whitespace().next())
+        .and_then(|v| v.parse().ok())
+}
+
+fn play_ding() {
+    use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_FILENAME};
+    use windows::core::w;
+    // SAFETY: static wide string; asynchronous playback.
+    let _ = unsafe {
+        PlaySoundW(
+            w!("C:\\Windows\\Media\\Windows Ding.wav"),
+            None,
+            SND_FILENAME | SND_ASYNC,
+        )
+    };
 }
 
 fn cleanup(paths: &[&Path]) {
@@ -271,7 +352,29 @@ fn instant_replay_saves_and_shared_recording() {
         decode_errors(&rec),
         decode_errors(&rec2),
     ];
+    let audio = [
+        audio_streams(&a),
+        audio_streams(&b),
+        audio_streams(&rec),
+        audio_streams(&rec2),
+    ];
     cleanup(&[&a, &b, &rec, &rec2]);
+    println!("audio streams: {audio:?}");
+    for (i, streams) in audio.iter().enumerate() {
+        assert_eq!(streams.len(), 1, "file {i}: one audio track (system audio)");
+        assert_eq!(
+            (streams[0].0.as_str(), streams[0].1, streams[0].2),
+            ("aac", 48_000, 2),
+            "file {i}"
+        );
+    }
+    // Saved replay audio covers the clip (it may end up to the mixer latency earlier).
+    assert!(
+        (audio[0][0].3 - pa.duration).abs() < 0.35,
+        "2 s save audio {} s vs video {} s",
+        audio[0][0].3,
+        pa.duration
+    );
     println!(
         "2s save: {} frames {:.2}s | full save: {} frames {:.2}s | shared rec: {} frames | 720p rec: {}x{} {} frames",
         pa.frames,
@@ -321,4 +424,77 @@ fn instant_replay_saves_and_shared_recording() {
     );
     assert!(!rs2.shared_encoder);
     assert_eq!((pr2.width, pr2.height), (1280, 720));
+}
+
+/// A sound played at a known moment must appear at that moment in the file (audio is
+/// placed on the same clock as video). Plays the Windows "Ding" sound.
+#[test]
+fn audio_is_in_sync_with_video() {
+    if !enabled() {
+        return;
+    }
+    let _g = SERIAL.lock().unwrap();
+    let (profile, backend) = hw_profile(
+        "recording-high-1080p60",
+        RateControl::Cbr {
+            bitrate_kbps: 10_000,
+        },
+    );
+    let out = out_dir().join("luhave-test-av-sync.mp4");
+    let engine = Engine::new();
+    engine.set_audio_settings(luhave_engine::AudioSettings {
+        system: Some(1.0),
+        microphone: None,
+        separate_tracks: true,
+    });
+    let t0 = std::time::Instant::now();
+    engine
+        .start_recording(RecordingSpec {
+            output: out.clone(),
+            profile,
+            backend,
+        })
+        .unwrap();
+    let started = t0.elapsed().as_secs_f64();
+    std::thread::sleep(Duration::from_millis(1500));
+    let played_at = t0.elapsed().as_secs_f64();
+    play_ding();
+    std::thread::sleep(Duration::from_millis(2500));
+    let s = engine.stop_recording().unwrap();
+
+    let p = probe(&out);
+    let audio = audio_streams(&out);
+    let onset = sound_onset(&out);
+    let errors = decode_errors(&out);
+    cleanup(&[&out]);
+
+    println!(
+        "start_recording took {started:.3}s; ding played at {played_at:.3}s; onset in file {onset:?}; audio {audio:?}; video {:.3}s",
+        p.duration
+    );
+    assert_eq!(errors, "");
+    assert_eq!(s.audio_tracks, 1);
+    assert_eq!(audio.len(), 1);
+    // Audio covers the recording (ends at most the mixer latency + one frame early).
+    assert!(
+        (audio[0].3 - p.duration).abs() < 0.35,
+        "audio {} s vs video {} s",
+        audio[0].3,
+        p.duration
+    );
+    // The file's time 0 is the first video frame, ≈ when start_recording returned (the
+    // lane starts encoding within a frame or two). Playback latency of the device adds a
+    // little, so the sound may appear slightly *after* the wall-clock moment, never before.
+    let onset = onset.expect("the ding must be audible in the recording (is the output muted?)");
+    let expected = played_at - started;
+    let error = onset - expected;
+    println!(
+        "A/V placement: sound at {onset:.3}s, expected ≈ {expected:.3}s, offset {:+.0} ms",
+        error * 1000.0
+    );
+    assert!(
+        (-0.08..=0.25).contains(&error),
+        "audio is misplaced by {:+.0} ms",
+        error * 1000.0
+    );
 }

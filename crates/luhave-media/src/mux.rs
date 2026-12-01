@@ -1,11 +1,15 @@
-//! MP4 writer.
+//! MP4 writer for one video stream plus any number of audio streams.
 //!
 //! - [`MuxLayout::Fragmented`] for live recordings: a crash leaves a playable file up to the
 //!   last fragment.
 //! - [`MuxLayout::Faststart`] for files written in one go (saved replays): index at the
 //!   front, so players start instantly.
 //!
-//! Timestamps are rebased so the first written packet starts at zero.
+//! Timing: every packet comes with `origin_us`, the engine-clock time (µs) of timestamp 0
+//! of its stream. The file starts at the first packet written (normally a video keyframe);
+//! each stream gets a constant offset in its own time base, so timestamps stay exactly
+//! monotonic. Packets that would start before the file start (e.g. audio captured slightly
+//! before the first keyframe) are skipped.
 
 use std::ffi::CString;
 use std::path::Path;
@@ -15,7 +19,7 @@ use ffmpeg_sys_next as ff;
 
 use crate::error::{MediaError, Result, check};
 use crate::ffi::Dict;
-use crate::hw::{EncodedPacket, StreamParams};
+use crate::packet::{EncodedPacket, StreamParams};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MuxLayout {
@@ -23,12 +27,18 @@ pub enum MuxLayout {
     Faststart,
 }
 
+struct OutStream {
+    codec_tb: ff::AVRational,
+    stream_tb: ff::AVRational,
+    /// Offset (codec time base) added to timestamps; set from the file start.
+    offset: Option<i64>,
+}
+
 pub struct Mp4Muxer {
     oc: *mut ff::AVFormatContext,
-    stream_tb: ff::AVRational,
-    enc_tb: ff::AVRational,
-    /// Subtracted from every timestamp (first packet's DTS).
-    offset: Option<i64>,
+    streams: Vec<OutStream>,
+    /// Engine-clock time (µs) of the file's time zero.
+    start_us: Option<i64>,
     finished: bool,
     packets: u64,
     bytes: u64,
@@ -37,9 +47,17 @@ pub struct Mp4Muxer {
 // SAFETY: the format context is owned and used by one thread at a time.
 unsafe impl Send for Mp4Muxer {}
 
+const MICROS: ff::AVRational = ff::AVRational {
+    num: 1,
+    den: 1_000_000,
+};
+
 impl Mp4Muxer {
-    /// Create `path` with one video stream described by `video`.
-    pub fn create(path: &Path, video: &StreamParams, layout: MuxLayout) -> Result<Self> {
+    /// Create `path` with the given streams (stream index = position in `streams`).
+    pub fn create(path: &Path, streams: &[&StreamParams], layout: MuxLayout) -> Result<Self> {
+        if streams.is_empty() {
+            return Err(MediaError::Unsupported("no streams to write".into()));
+        }
         let path_c = path
             .to_str()
             .and_then(|s| CString::new(s).ok())
@@ -58,27 +76,33 @@ impl Mp4Muxer {
         })?;
         let mut mux = Self {
             oc,
-            stream_tb: ff::AVRational { num: 1, den: 1 },
-            enc_tb: video.time_base,
-            offset: None,
-            finished: true, // nothing to finalise until the header is written
+            streams: Vec::new(),
+            start_us: None,
+            finished: true,
             packets: 0,
             bytes: 0,
         };
-        // SAFETY: oc is valid; video.par is a valid parameter set.
+        // SAFETY: oc is valid; every StreamParams holds valid parameters.
         unsafe {
-            let st = ff::avformat_new_stream(oc, ptr::null());
-            if st.is_null() {
-                return Err(MediaError::Unsupported(
-                    "could not add the video stream".into(),
-                ));
+            for sp in streams {
+                let st = ff::avformat_new_stream(oc, ptr::null());
+                if st.is_null() {
+                    return Err(MediaError::Unsupported("could not add a stream".into()));
+                }
+                check(
+                    "copying stream parameters",
+                    ff::avcodec_parameters_copy((*st).codecpar, sp.par),
+                )?;
+                (*st).time_base = sp.time_base;
+                if !sp.is_audio() {
+                    (*st).avg_frame_rate = sp.frame_rate;
+                }
+                mux.streams.push(OutStream {
+                    codec_tb: sp.time_base,
+                    stream_tb: sp.time_base,
+                    offset: None,
+                });
             }
-            check(
-                "copying stream parameters",
-                ff::avcodec_parameters_copy((*st).codecpar, video.par),
-            )?;
-            (*st).time_base = video.time_base;
-            (*st).avg_frame_rate = video.frame_rate;
             check(
                 "creating the output file",
                 ff::avio_open(&mut (*oc).pb, path_c.as_ptr(), ff::AVIO_FLAG_WRITE),
@@ -94,43 +118,59 @@ impl Mp4Muxer {
                 "writing the MP4 header",
                 ff::avformat_write_header(oc, &mut opts.0),
             )?;
-            mux.stream_tb = (*st).time_base; // may be changed by the muxer
+            for (i, s) in mux.streams.iter_mut().enumerate() {
+                s.stream_tb = (**(*oc).streams.add(i)).time_base; // may be changed by the muxer
+            }
         }
         mux.finished = false;
         Ok(mux)
     }
 
-    /// Write a packet (a new reference is taken; the caller's packet is untouched).
-    pub fn write(&mut self, pkt: &EncodedPacket) -> Result<()> {
+    /// Engine-clock time (µs) at which the file starts, once the first packet was written.
+    pub fn start_us(&self) -> Option<i64> {
+        self.start_us
+    }
+
+    /// Write a packet of stream `stream` whose timestamp 0 is at engine time `origin_us`.
+    /// Returns `false` if the packet was skipped because it lies before the file start.
+    pub fn write(&mut self, stream: usize, pkt: &EncodedPacket, origin_us: i64) -> Result<bool> {
+        let Some(s) = self.streams.get_mut(stream) else {
+            return Err(MediaError::Unsupported(format!(
+                "stream {stream} does not exist"
+            )));
+        };
+        // SAFETY: pure arithmetic.
+        let pts_us = origin_us + unsafe { ff::av_rescale_q(pkt.pts(), s.codec_tb, MICROS) };
+        let start_us = *self.start_us.get_or_insert(pts_us);
+        // SAFETY: pure arithmetic.
+        let offset = *s.offset.get_or_insert_with(|| unsafe {
+            ff::av_rescale_q(origin_us - start_us, MICROS, s.codec_tb)
+        });
+        let new_pts = pkt.pts() + offset;
+        if new_pts < 0 {
+            return Ok(false);
+        }
         let own = pkt
             .new_ref()
             .ok_or_else(|| MediaError::Unsupported("out of memory".into()))?;
         let p = own.0.0;
         // SAFETY: `own` is our private reference; valid context.
         unsafe {
-            let base = if (*p).dts != ff::AV_NOPTS_VALUE {
-                (*p).dts
-            } else {
-                (*p).pts
-            };
-            let offset = *self.offset.get_or_insert(base);
-            if (*p).pts != ff::AV_NOPTS_VALUE {
-                (*p).pts -= offset;
-            }
+            (*p).pts = new_pts;
             if (*p).dts != ff::AV_NOPTS_VALUE {
-                (*p).dts -= offset;
+                (*p).dts += offset;
             }
-            ff::av_packet_rescale_ts(p, self.enc_tb, self.stream_tb);
-            (*p).stream_index = 0;
+            ff::av_packet_rescale_ts(p, s.codec_tb, s.stream_tb);
+            (*p).stream_index = stream as i32;
             (*p).pos = -1;
             self.bytes += (*p).size.max(0) as u64;
             check(
-                "writing video data",
+                "writing media data",
                 ff::av_interleaved_write_frame(self.oc, p),
             )?;
         }
         self.packets += 1;
-        Ok(())
+        Ok(true)
     }
 
     /// Write the trailer and close the file.
