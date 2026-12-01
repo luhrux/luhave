@@ -126,6 +126,20 @@ Why not the alternatives:
 - **Talking to NVENC/AMF/oneVPL SDKs directly:** three to four separate encoder
   backends to maintain. libavcodec already wraps them correctly.
 
+### 2.2.1 Encoder capability probe (implemented)
+
+- `luhave_media::encoders::rate_control_params(backend, codec, rc)` is the **only** place
+  where user settings become FFmpeg parameters (context fields + private AVOptions). The
+  probe and the recorder both call it, so a verified mode means exactly those parameters.
+- `probe_all()` opens each codec × backend at 1080p60, encodes one frame per rate-control
+  mode and requires output. Leftover (unrecognised) options count as failure. Unsupported
+  modes carry a reason: either an encoder-family limitation (for example "SVT-AV1's VBR cannot
+  limit peak bitrate") or FFmpeg's own first logged error (for example "DLL amfrt64.dll failed to
+  open"). It runs on an `encoder-probe` thread at startup and takes about 1.8 s on the dev machine.
+- `ProbeReport::resolve(codec, choice)`: `Auto` takes the first available backend in
+  NVENC > AMF > QSV > VA-API > software. An explicit choice is used only if available,
+  otherwise it is reported as unavailable and **never substituted**.
+
 ### 2.3 Instant replay: **in-memory encoded-packet ring buffer**
 
 Options evaluated: rolling segment files on disk, a raw-frame circular buffer, and an

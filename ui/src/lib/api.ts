@@ -167,6 +167,70 @@ export interface LibraryStats {
   total_bytes: number;
 }
 
+export type Backend = "nvenc" | "amf" | "qsv" | "vaapi" | "software";
+
+export type ProbeStatus =
+  | { state: "available" }
+  | { state: "unavailable"; reason: string }
+  | { state: "not_compiled"; reason: string }
+  | { state: "not_probed"; reason: string };
+
+export interface RcSupport {
+  mode: "cbr" | "vbr" | "cqp" | "cq" | "crf";
+  supported: boolean;
+  reason: string | null;
+}
+
+export interface EncoderProbe {
+  codec: VideoCodec;
+  backend: Backend;
+  ffmpeg_name: string | null;
+  status: ProbeStatus;
+  rate_controls: RcSupport[];
+  presets: string[];
+  tunes: string[];
+  profiles: string[];
+  multipass: string[];
+  pixel_formats: string[];
+  probe_ms: number;
+}
+
+export interface ProbeReport {
+  ffmpeg_version: string;
+  ffmpeg_license: string;
+  encoders: EncoderProbe[];
+  duration_ms: number;
+}
+
+export type Resolved =
+  | { kind: "ok"; backend: Backend; ffmpeg_name: string; auto: boolean }
+  | { kind: "unavailable"; reason: string };
+
+export interface ProfileEncoder {
+  profile_id: string;
+  profile_name: string;
+  codec: VideoCodec;
+  resolved: Resolved;
+}
+
+export interface EncoderStatus {
+  report: ProbeReport | null;
+  replay: ProfileEncoder | null;
+  recording: ProfileEncoder | null;
+}
+
+export const BACKEND_NAMES: Record<Backend, string> = {
+  nvenc: "NVIDIA NVENC",
+  amf: "AMD AMF",
+  qsv: "Intel Quick Sync",
+  vaapi: "VA-API",
+  software: "Software (CPU)",
+};
+
+export const CODEC_NAMES: Record<VideoCodec, string> = { h264: "H.264", hevc: "HEVC", av1: "AV1" };
+
+export const ENCODERS_READY_EVENT = "encoders-ready";
+
 export function isCommandError(e: unknown): e is CommandError {
   return typeof e === "object" && e !== null && "message" in e && "issues" in e;
 }
@@ -186,4 +250,5 @@ export const api = {
   sizeEstimates: (profile: RecordingProfile, audioTracks: number) =>
     invoke<DurationEstimate[]>("size_estimates", { profile, audioTracks }),
   openFolder: (kind: "logs" | "data" | "clips" | "screenshots") => invoke<void>("open_folder", { kind }),
+  encoderStatus: () => invoke<EncoderStatus>("encoder_status"),
 };

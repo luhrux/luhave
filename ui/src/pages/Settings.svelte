@@ -5,6 +5,7 @@
   import PageHeader from "../lib/PageHeader.svelte";
   import HotkeyInput from "../lib/HotkeyInput.svelte";
   import NotYet from "../lib/NotYet.svelte";
+  import EncoderTable from "../lib/EncoderTable.svelte";
 
   const s = $derived(app.settings as Settings);
   const paths = $derived(app.boot?.paths);
@@ -183,6 +184,11 @@
       <div class="label"><span>Start minimized to tray</span></div>
       <input type="checkbox" class="switch" bind:checked={s.general.start_minimized} onchange={save} />
     </div>
+  </section>
+
+  <section class="card">
+    <h2>Encoders</h2>
+    <EncoderTable />
   </section>
 
   <section class="card">

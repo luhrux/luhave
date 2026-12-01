@@ -8,6 +8,11 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - `luhave-media` crate: FFmpeg bindings (ffmpeg-sys-next 9.1), build info, compiled-encoder list, and a
   license guard test (bundled FFmpeg must be LGPL, without x264/x265).
 - Windows cargo runner that provides the FFmpeg DLLs to tests and dev runs.
+- Encoder capability probe: every codec × encoder pair is tested with a real 1080p encode for each
+  rate-control mode (CBR/VBR/CQP/CQ/CRF); one shared mapping from settings to FFmpeg parameters.
+- Encoder resolution without silent fallback; Home shows the encoder each profile will use, and
+  Settings → Encoders lists the verified matrix with reasons for anything unavailable.
+- FFmpeg log messages go to Luhave's log files.
 
 ### Added — Phase 2 (foundation)
 - Cargo workspace: `luhave` (Tauri 2 app), `luhave-core`, `luhave-settings`, `luhave-library`.

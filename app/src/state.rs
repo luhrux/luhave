@@ -1,9 +1,10 @@
 //! Process-wide application state shared by commands, the tray and window lifecycle.
 
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use luhave_core::AppPaths;
 use luhave_library::Library;
+use luhave_media::ProbeReport;
 use luhave_settings::Settings;
 
 pub struct AppState {
@@ -13,6 +14,8 @@ pub struct AppState {
     pub load_warnings: Vec<String>,
     /// `Err` holds a user-facing message if the library database could not be opened.
     library: Result<Mutex<Library>, String>,
+    /// Encoder capability probe; `None` until the background probe finishes.
+    encoders: Mutex<Option<Arc<ProbeReport>>>,
 }
 
 /// Lock a mutex, recovering the data if another thread panicked while holding it.
@@ -34,7 +37,16 @@ impl AppState {
             settings: Mutex::new(settings),
             load_warnings,
             library: library.map(Mutex::new),
+            encoders: Mutex::new(None),
         }
+    }
+
+    pub fn encoders(&self) -> Option<Arc<ProbeReport>> {
+        lock(&self.encoders).clone()
+    }
+
+    pub fn set_encoders(&self, report: ProbeReport) {
+        *lock(&self.encoders) = Some(Arc::new(report));
     }
 
     pub fn settings(&self) -> MutexGuard<'_, Settings> {

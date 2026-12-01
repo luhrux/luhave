@@ -29,6 +29,7 @@ fn run() -> Result<(), String> {
     let paths = AppPaths::resolve().map_err(|e| e.to_string())?;
     paths.ensure_internal_dirs().map_err(|e| e.to_string())?;
     let _log_guard = logging::init(&paths.log_dir)?;
+    luhave_media::install_log_bridge();
     tracing::info!(version = luhave_core::APP_VERSION, data_dir = %paths.data_dir.display(), "starting Luhave");
 
     let loaded = luhave_settings::load(&paths.settings_file()).map_err(|e| e.to_string())?;
@@ -58,9 +59,11 @@ fn run() -> Result<(), String> {
             commands::list_clips,
             commands::size_estimates,
             commands::open_folder,
+            commands::encoder_status,
         ])
         .setup(move |app| {
             build_tray(app.handle())?;
+            spawn_encoder_probe(app.handle().clone());
             if !start_minimized {
                 show_main_window(app.handle());
             }
@@ -86,6 +89,26 @@ fn run() -> Result<(), String> {
         _ => {}
     });
     Ok(())
+}
+
+/// Event emitted when the encoder probe has finished.
+pub const ENCODERS_READY_EVENT: &str = "encoders-ready";
+
+/// Probe encoders off the main thread (opens real encoder sessions; takes ~2 s).
+fn spawn_encoder_probe(app: AppHandle) {
+    let spawned = std::thread::Builder::new()
+        .name("encoder-probe".into())
+        .spawn(move || {
+            let report = luhave_media::probe_all();
+            tracing::info!(ms = report.duration_ms, "encoder probe finished");
+            app.state::<AppState>().set_encoders(report);
+            if let Err(e) = tauri::Emitter::emit(&app, ENCODERS_READY_EVENT, ()) {
+                tracing::warn!(error = %e, "could not emit encoders-ready");
+            }
+        });
+    if let Err(e) = spawned {
+        tracing::error!(error = %e, "could not start encoder probe thread");
+    }
 }
 
 /// Show the main window, creating it (and its WebView) if it does not exist.

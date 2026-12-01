@@ -5,10 +5,19 @@
 //! FFmpeg. Whether an encoder actually *works* on this machine is a separate question,
 //! answered by the encoder probe (Phase 3), which opens real encoder sessions.
 
+pub mod encoders;
+mod ffi;
+mod log;
+pub mod probe;
+
 use std::ffi::CStr;
 use std::os::raw::c_char;
 
 use ffmpeg_sys_next as ff;
+
+pub use encoders::Backend;
+pub use log::install_log_bridge;
+pub use probe::{EncoderProbe, ProbeReport, ProbeStatus, Resolved, probe_all};
 
 /// Version and license of the FFmpeg libraries loaded at runtime.
 #[derive(Debug, Clone, PartialEq, Eq)]

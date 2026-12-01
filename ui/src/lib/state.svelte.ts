@@ -1,6 +1,7 @@
 // Global UI state. Settings are edited in place (Svelte 5 deep reactivity) and
 // auto-saved after a short debounce; the backend validates and persists them.
 import { api, errorMessage, isCommandError, type Bootstrap, type Settings, type ValidationIssue } from "./api";
+import { encoders } from "./encoders.svelte";
 
 export type Page = "home" | "clips" | "screenshots" | "recording" | "games" | "settings";
 
@@ -22,6 +23,7 @@ class AppState {
       const boot = await api.bootstrap();
       this.boot = boot;
       this.settings = boot.settings;
+      void encoders.start();
     } catch (e) {
       this.loadError = errorMessage(e);
     }
@@ -42,6 +44,7 @@ class AppState {
     this.saveStatus = "saving";
     try {
       await api.saveSettings($state.snapshot(this.settings) as Settings);
+      void encoders.refresh(); // profile/encoder choices may have changed
       this.issues = [];
       this.saveError = null;
       this.saveStatus = "saved";

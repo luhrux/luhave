@@ -180,6 +180,45 @@ pub async fn size_estimates(
         .collect())
 }
 
+#[derive(Serialize)]
+pub struct ProfileEncoder {
+    profile_id: String,
+    profile_name: String,
+    codec: luhave_settings::VideoCodec,
+    resolved: luhave_media::Resolved,
+}
+
+#[derive(Serialize)]
+pub struct EncoderStatus {
+    /// `None` while the probe is still running.
+    report: Option<std::sync::Arc<luhave_media::ProbeReport>>,
+    replay: Option<ProfileEncoder>,
+    recording: Option<ProfileEncoder>,
+}
+
+/// Probe results plus what the replay/recording profiles resolve to. Never substitutes
+/// an encoder: an unavailable explicit choice is reported as unavailable.
+#[tauri::command]
+pub async fn encoder_status(state: State<'_, AppState>) -> CmdResult<EncoderStatus> {
+    let report = state.encoders();
+    let settings = state.settings().clone();
+    let resolve = |id: &str| -> Option<ProfileEncoder> {
+        let r = report.as_ref()?;
+        let p = settings.profile(id)?;
+        Some(ProfileEncoder {
+            profile_id: p.id.clone(),
+            profile_name: p.name.clone(),
+            codec: p.video.codec,
+            resolved: r.resolve(p.video.codec, p.video.encoder),
+        })
+    };
+    Ok(EncoderStatus {
+        replay: resolve(&settings.replay.profile_id),
+        recording: resolve(&settings.recording.profile_id),
+        report,
+    })
+}
+
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FolderKind {

@@ -4,11 +4,12 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested · `[?]`
 
 ## ⏭ Next steps (resume here)
 1. Fresh checkout: `powershell -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1` (pinned, SHA-256 verified).
-2. Encoder probe in `luhave-media`: open real sessions per codec × encoder × rate-control mode; read back
-   applied options; expose results to the UI (Home "Active encoder").
-   Verified with the CLI on this machine: h264_nvenc ✓, hevc_nvenc ✓, av1_nvenc ✗ (Ampere), libopenh264 ✓,
-   libsvtav1 ✓, aac ✓, libopus ✓; AMF/QSV ✗ (no hardware).
-3. Then WGC capture → D3D11 Video Processor (NV12) → NVENC → fragmented MP4 (Phase 3).
+2. WGC display capture → D3D11 texture (new crate `luhave-capture`, `windows` crate), with a
+   frame-pacing/timestamp test.
+3. D3D11 Video Processor (scale + BGRA→NV12) → `AV_PIX_FMT_D3D11` hw frames → NVENC, using
+   `encoders::rate_control_params` (same mapping the probe verified) → fragmented MP4.
+4. Ship FFmpeg DLLs next to `luhave.exe` for direct launches (today only `cargo run`/`tauri dev`
+   get them via the runner).
 
 ## Phase 1 — Research & architecture ✅
 - [x] Environment inspection, technology evaluation, architecture, roadmap
@@ -40,7 +41,16 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested · `[?]`
 - [ ] Linux: `scripts/fetch-ffmpeg.sh` (linux64 lgpl-shared → same `sdk` folder) + runner setting LD_LIBRARY_PATH
 - [ ] Mirror the pinned FFmpeg archive (BtbN deletes old autobuilds) before CI/release
 - [ ] Software H.264: switch to Cisco's prebuilt OpenH264 binary (patent coverage) before public release
-- [ ] Encoder probe (open real sessions; codec × vendor × rc-mode matrix)
+- [x] Encoder probe: real 1080p encode per codec × backend × rc mode; preset/tune/profile/multipass
+      lists from AVOptions; unrecognised options = failure; FFmpeg's own error text in reasons;
+      runs on a background thread at startup (~1.8 s), `encoders-ready` event, `encoder_status` command
+- [x] Encoder resolution: Auto → first available (NVENC > AMF > QSV > VA-API > software);
+      explicit choice that is unavailable is reported, **never replaced** (verified in the running app)
+- [x] UI: Home shows replay/recording encoder; Settings → Encoders shows the full verified matrix
+- [x] FFmpeg log output routed into tracing (`ffmpeg` target)
+- [ ] VA-API probe (needs hw frame contexts; with Linux capture)
+- [ ] SVT-AV1 prints its own banner/warnings to stdout (library-internal; invisible in release builds)
+- [ ] Verify applied rc mode/bitrate in output metadata (Phase 5 read-back)
 - [ ] WGC display + window capture → D3D11 texture
 - [ ] DXGI Desktop Duplication fallback
 - [ ] D3D11 Video Processor scale + NV12/P010 conversion

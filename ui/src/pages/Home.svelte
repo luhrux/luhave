@@ -5,6 +5,7 @@
   import { formatBytes, formatMbps, formatSeconds } from "../lib/format";
   import PageHeader from "../lib/PageHeader.svelte";
   import Icon from "../lib/Icon.svelte";
+  import { describe, encoders } from "../lib/encoders.svelte";
 
   let storage = $state<StorageInfo | null>(null);
   let stats = $state<LibraryStats | null>(null);
@@ -57,7 +58,10 @@
         <tr><td class="muted">Instant replay</td><td>{app.settings?.replay.enabled ? `On · last ${formatSeconds(app.settings.replay.duration_secs)}` : "Off"}</td></tr>
         <tr><td class="muted">Replay profile</td><td>{replayProfile?.name ?? "—"} <span class="faint">· {bitrateLabel(replayProfile)}</span></td></tr>
         <tr><td class="muted">Recording profile</td><td>{recordProfile?.name ?? "—"} <span class="faint">· {bitrateLabel(recordProfile)}</span></td></tr>
-        <tr><td class="muted">Active encoder</td><td class="faint">Detected in Phase 3</td></tr>
+        {#each [["Replay encoder", encoders.status?.replay], ["Recording encoder", encoders.status?.recording]] as const as [label, pe] (label)}
+          {@const d = describe(pe, !encoders.status?.report)}
+          <tr><td class="muted">{label}</td><td class:faint={!d.ok} class:bad={!d.ok && !!pe}>{d.text}</td></tr>
+        {/each}
         <tr><td class="muted">Current game</td><td class="faint">Detection arrives in Phase 7</td></tr>
       </tbody>
     </table>
@@ -128,6 +132,9 @@
   }
   .path {
     word-break: break-all;
+  }
+  .bad {
+    color: var(--warning);
   }
   .card .btn {
     align-self: flex-start;
