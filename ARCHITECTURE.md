@@ -161,6 +161,20 @@ luhave-muxer thread
   repeated, dropped (pool exhausted), skipped ticks, conversion errors.
 - If the pacer falls behind real time, it skips ticks instead of drifting.
 
+### 2.2.3 Crash recovery (implemented)
+
+- On start, the recording's path is added to `recording-journal.json` in the data folder
+  (atomic write). It is removed only after the file is finalised **and** registered in the
+  library. If stop or registration fails, the entry stays, so the next launch retries.
+- At startup, a `luhave-recovery` thread handles each remaining entry:
+  1. Stream-copy the file into `<name>.recovering.mp4`. Reading stops at the first packet
+     FFmpeg flags `AV_PKT_FLAG_CORRUPT` (short read) or cannot read, and the output is
+     written with `+faststart`.
+  2. Replace the original only on success. Otherwise the original stays untouched.
+  3. Register the clip as "… (recovered)", or skip it if that path is already in the library.
+  4. Push a user-visible notice and remove the journal entry.
+- Only files Luhave itself journaled are touched. Nothing is guessed from the folder contents.
+
 ### 2.3 Instant replay: **in-memory encoded-packet ring buffer**
 
 Options evaluated: rolling segment files on disk, a raw-frame circular buffer, and an

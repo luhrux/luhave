@@ -104,6 +104,15 @@
     </nav>
 
     <main class="content">
+      {#if app.notices.length > 0}
+        <div class="notice" style="margin-bottom: var(--space-4)">
+          <Icon name="info" />
+          <div style="flex: 1">
+            {#each app.notices as n (n)}<p class="selectable">{n}</p>{/each}
+          </div>
+          <button class="btn" onclick={() => app.dismissNotices()}>Dismiss</button>
+        </div>
+      {/if}
       {#if app.boot && app.boot.warnings.length > 0 && !dismissedWarnings}
         <div class="notice warn" style="margin-bottom: var(--space-4)">
           <Icon name="info" />

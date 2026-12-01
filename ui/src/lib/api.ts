@@ -232,6 +232,7 @@ export const CODEC_NAMES: Record<VideoCodec, string> = { h264: "H.264", hevc: "H
 export const ENCODERS_READY_EVENT = "encoders-ready";
 export const RECORDING_STATE_EVENT = "recording-state";
 export const LIBRARY_CHANGED_EVENT = "library-changed";
+export const NOTICES_EVENT = "notices";
 
 export interface RecordingSummary {
   output: string;
@@ -280,6 +281,8 @@ export const api = {
     invoke<DurationEstimate[]>("size_estimates", { profile, audioTracks }),
   openFolder: (kind: "logs" | "data" | "clips" | "screenshots") => invoke<void>("open_folder", { kind }),
   encoderStatus: () => invoke<EncoderStatus>("encoder_status"),
+  notices: () => invoke<string[]>("notices"),
+  dismissNotices: () => invoke<void>("dismiss_notices"),
   recordingState: () => invoke<RecordingState>("recording_state"),
   startRecording: () => invoke<RecordingState>("start_recording"),
   stopRecording: () => invoke<RecordingState>("stop_recording"),

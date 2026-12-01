@@ -17,3 +17,6 @@ tracing = "0.1.44"
 # Dynamic linking only: the LGPL FFmpeg DLLs must stay replaceable.
 ffmpeg-sys-next = { version = "9.1", default-features = false, features = ["avcodec", "avformat", "swresample", "swscale"] }
 thiserror = "2.0.21"
+
+[dev-dependencies]
+tempfile = "3.27.0"

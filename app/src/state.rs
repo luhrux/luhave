@@ -16,6 +16,9 @@ pub struct AppState {
     library: Result<Mutex<Library>, String>,
     /// Encoder capability probe; `None` until the background probe finishes.
     encoders: Mutex<Option<Arc<ProbeReport>>>,
+    /// Things the user should know about that happened in the background (e.g. recovered
+    /// recordings). Shown in the UI until dismissed.
+    notices: Mutex<Vec<String>>,
 }
 
 /// Lock a mutex, recovering the data if another thread panicked while holding it.
@@ -38,7 +41,20 @@ impl AppState {
             load_warnings,
             library: library.map(Mutex::new),
             encoders: Mutex::new(None),
+            notices: Mutex::new(Vec::new()),
         }
+    }
+
+    pub fn push_notice(&self, notice: String) {
+        lock(&self.notices).push(notice);
+    }
+
+    pub fn notices(&self) -> Vec<String> {
+        lock(&self.notices).clone()
+    }
+
+    pub fn clear_notices(&self) {
+        lock(&self.notices).clear();
     }
 
     pub fn encoders(&self) -> Option<Arc<ProbeReport>> {

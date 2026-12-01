@@ -180,6 +180,19 @@ pub async fn size_estimates(
         .collect())
 }
 
+/// Background notices (e.g. recovered recordings) not yet dismissed.
+#[tauri::command]
+pub async fn notices(state: State<'_, AppState>) -> CmdResult<Vec<String>> {
+    Ok(state.notices())
+}
+
+#[tauri::command]
+pub async fn dismiss_notices(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
+    state.clear_notices();
+    crate::emit_notices(&app);
+    Ok(())
+}
+
 #[derive(Serialize)]
 pub struct ProfileEncoder {
     profile_id: String,

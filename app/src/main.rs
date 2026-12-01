@@ -4,6 +4,7 @@
 mod commands;
 mod logging;
 mod recording;
+mod recovery;
 mod state;
 
 use luhave_core::AppPaths;
@@ -42,6 +43,7 @@ fn run() -> Result<(), String> {
         e.to_string()
     });
     let start_minimized = loaded.settings.general.start_minimized;
+    let journal = recovery::Journal::new(&paths.data_dir);
     let state = AppState::new(paths, loaded.settings, loaded.warnings, library);
 
     let app = tauri::Builder::default()
@@ -53,7 +55,10 @@ fn run() -> Result<(), String> {
         .plugin(tauri_plugin_opener::init())
         .manage(state)
         .manage(recording::RecordingSlot::default())
+        .manage(journal)
         .invoke_handler(tauri::generate_handler![
+            commands::notices,
+            commands::dismiss_notices,
             recording::recording_state,
             recording::start_recording,
             recording::stop_recording,
@@ -69,6 +74,7 @@ fn run() -> Result<(), String> {
         .setup(move |app| {
             build_tray(app.handle())?;
             spawn_encoder_probe(app.handle().clone());
+            recovery::spawn_recovery(app.handle().clone());
             if !start_minimized {
                 show_main_window(app.handle());
             }
@@ -98,6 +104,16 @@ fn run() -> Result<(), String> {
         _ => {}
     });
     Ok(())
+}
+
+/// Event carrying the current notices list (see `AppState::push_notice`).
+pub const NOTICES_EVENT: &str = "notices";
+
+pub fn emit_notices(app: &AppHandle) {
+    let notices = app.state::<AppState>().notices();
+    if let Err(e) = tauri::Emitter::emit(app, NOTICES_EVENT, notices) {
+        tracing::warn!(error = %e, "could not emit notices");
+    }
 }
 
 /// Event emitted when the encoder probe has finished.

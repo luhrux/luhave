@@ -297,6 +297,18 @@ impl Library {
             .optional()?)
     }
 
+    /// The clip stored at `path`, if any (paths are unique).
+    pub fn clip_by_path(&self, path: &Path) -> Result<Option<Clip>> {
+        let sql = format!(
+            "SELECT {CLIP_COLUMNS} FROM clips c LEFT JOIN games g ON g.id = c.game_id WHERE c.path = ?1"
+        );
+        Ok(self
+            .conn
+            .prepare_cached(&sql)?
+            .query_row([path_str(path)?], clip_from_row)
+            .optional()?)
+    }
+
     pub fn list_clips(&self, q: &ClipQuery) -> Result<ClipPage> {
         let mut filters: Vec<String> = Vec::new();
         let mut args: Vec<Value> = Vec::new();
@@ -607,6 +619,16 @@ mod tests {
     fn duplicate_path_rejected() {
         let lib = Library::open_in_memory().unwrap();
         lib.add_clip(&clip(1, "a", None)).unwrap();
+        assert!(
+            lib.clip_by_path(Path::new("C:/clips/1.mp4"))
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            lib.clip_by_path(Path::new("C:/clips/2.mp4"))
+                .unwrap()
+                .is_none()
+        );
         assert!(lib.add_clip(&clip(1, "b", None)).is_err());
     }
 

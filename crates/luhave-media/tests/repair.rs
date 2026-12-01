@@ -1,0 +1,95 @@
+//! Repairing a fragmented MP4 that was cut off mid-write (simulated crash).
+#![allow(clippy::expect_used, clippy::unwrap_used)]
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use luhave_media::remux::{inspect, remux_to_mp4};
+
+fn ffmpeg() -> PathBuf {
+    let exe = if cfg!(windows) {
+        "ffmpeg.exe"
+    } else {
+        "ffmpeg"
+    };
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../third_party/ffmpeg/sdk/bin")
+        .join(exe)
+}
+
+/// 6 s, 30 fps test pattern, H.264 (OpenH264), fragmented every keyframe (1 s).
+fn make_fragmented(path: &Path) {
+    let st = Command::new(ffmpeg())
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=640x360:rate=30",
+            "-t",
+            "6",
+        ])
+        .args(["-c:v", "libopenh264", "-b:v", "2M", "-g", "30"])
+        .args(["-movflags", "frag_keyframe+empty_moov+default_base_moof"])
+        .arg(path)
+        .status()
+        .expect("run ffmpeg");
+    assert!(st.success());
+}
+
+/// Decode the whole file; returns FFmpeg's error output (empty = clean).
+fn decode_errors(path: &Path) -> String {
+    let out = Command::new(ffmpeg())
+        .args(["-v", "error", "-i"])
+        .arg(path)
+        .args(["-f", "null", "-"])
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&out.stderr).into_owned()
+}
+
+#[test]
+fn repairs_truncated_recording() {
+    let dir = tempfile::tempdir().unwrap();
+    let full = dir.path().join("full.mp4");
+    make_fragmented(&full);
+
+    // Simulate a crash: keep the first 70 % of the bytes.
+    let bytes = std::fs::read(&full).unwrap();
+    let cut = dir.path().join("crashed.mp4");
+    std::fs::write(&cut, &bytes[..bytes.len() * 7 / 10]).unwrap();
+    assert!(
+        !decode_errors(&cut).is_empty(),
+        "the cut file should be damaged"
+    );
+
+    let fixed = dir.path().join("fixed.mp4");
+    let stats = remux_to_mp4(&cut, &fixed).unwrap();
+    assert!(stats.truncated, "{stats:?}");
+    assert!(stats.packets > 60, "most of the video survives: {stats:?}");
+    assert_eq!(decode_errors(&fixed), "", "repaired file decodes cleanly");
+
+    let info = inspect(&fixed).unwrap();
+    assert_eq!(info.video_codec.as_deref(), Some("h264"));
+    assert_eq!((info.width, info.height), (Some(640), Some(360)));
+    assert!(
+        info.duration_ms > 2_000 && info.duration_ms < 6_000,
+        "{info:?}"
+    );
+}
+
+#[test]
+fn intact_file_is_copied_completely() {
+    let dir = tempfile::tempdir().unwrap();
+    let full = dir.path().join("full.mp4");
+    make_fragmented(&full);
+    let out = dir.path().join("copy.mp4");
+    let stats = remux_to_mp4(&full, &out).unwrap();
+    assert!(!stats.truncated);
+    assert_eq!(stats.packets, 180, "6 s × 30 fps");
+    let info = inspect(&out).unwrap();
+    assert!((info.duration_ms - 6_000).abs() <= 40, "{info:?}");
+    assert_eq!(info.fps, Some(30.0));
+}

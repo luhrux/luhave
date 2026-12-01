@@ -1,6 +1,7 @@
 // Global UI state. Settings are edited in place (Svelte 5 deep reactivity) and
 // auto-saved after a short debounce; the backend validates and persists them.
-import { api, errorMessage, isCommandError, type Bootstrap, type Settings, type ValidationIssue } from "./api";
+import { listen } from "@tauri-apps/api/event";
+import { api, errorMessage, isCommandError, NOTICES_EVENT, type Bootstrap, type Settings, type ValidationIssue } from "./api";
 import { encoders } from "./encoders.svelte";
 import { recording } from "./recording.svelte";
 
@@ -11,6 +12,18 @@ class AppState {
   settings = $state<Settings | null>(null);
   loadError = $state<string | null>(null);
   page = $state<Page>("home");
+
+  /** Background notices from the backend (e.g. recovered recordings). */
+  notices = $state<string[]>([]);
+
+  async dismissNotices() {
+    this.notices = [];
+    try {
+      await api.dismissNotices();
+    } catch {
+      /* the next notices event will resync */
+    }
+  }
 
   issues = $state<ValidationIssue[]>([]);
   saveStatus = $state<"idle" | "saving" | "saved" | "error">("idle");
@@ -26,6 +39,8 @@ class AppState {
       this.settings = boot.settings;
       void encoders.start();
       void recording.start();
+      void listen<string[]>(NOTICES_EVENT, (e) => (this.notices = e.payload));
+      this.notices = await api.notices();
     } catch (e) {
       this.loadError = errorMessage(e);
     }

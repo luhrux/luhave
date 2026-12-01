@@ -212,9 +212,17 @@ fn start_blocking(app: &AppHandle) -> Result<(), String> {
     })
     .map_err(|e| format!("Could not start recording: {e}"))?;
     let encoder = luhave_media::Backend::display_name(backend).to_owned();
+    let started_at_ms = luhave_core::time::unix_millis();
+    // Journal the file so it can be recovered if Luhave dies before the recording is stopped.
+    app.state::<crate::recovery::Journal>()
+        .add(crate::recovery::JournalEntry {
+            output: output.clone(),
+            started_at_ms,
+            encoder: encoder.clone(),
+        });
     inner.active = Some(Active {
         recorder,
-        started_at_ms: luhave_core::time::unix_millis(),
+        started_at_ms,
         output,
         encoder,
         profile_name: profile.name,
@@ -271,6 +279,9 @@ fn stop_blocking(app: &AppHandle) -> Result<(), String> {
     let mut inner = slot.lock();
     match registered {
         Ok(id) => {
+            // Stopped and registered: nothing left to recover.
+            app.state::<crate::recovery::Journal>()
+                .remove(&summary.output);
             inner.last = Some(LastRecording {
                 summary,
                 clip_id: Some(id),

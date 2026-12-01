@@ -23,6 +23,11 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - App: Start/Stop recording (Recording page and Home), live timer, per-recording statistics,
   finished recordings added to the clip library, active recording finalised on exit.
   Video only for now; no audio yet.
+- Crash recovery: recordings interrupted by a crash, kill or power loss are repaired on the next
+  start (lossless stream copy, damaged tail removed), added to Clips as "(recovered)", and reported
+  in a dismissible notice.
+- `luhave-media::remux`: file inspection and stream-copy remux to MP4 (faststart).
+- `luhave-library`: look up a clip by path.
 
 ### Added — Phase 2 (foundation)
 - Cargo workspace: `luhave` (Tauri 2 app), `luhave-core`, `luhave-settings`, `luhave-library`.

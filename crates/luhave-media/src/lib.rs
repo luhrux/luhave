@@ -14,6 +14,7 @@ mod log;
 #[cfg(windows)]
 pub mod mux;
 pub mod probe;
+pub mod remux;
 
 pub use error::{MediaError, Result};
 
