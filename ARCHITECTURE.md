@@ -161,6 +161,25 @@ luhave-muxer thread
   repeated, dropped (pool exhausted), skipped ticks, conversion errors.
 - If the pacer falls behind real time, it skips ticks instead of drifting.
 
+### 2.2.2b Engine structure (implemented, replaces the single-recorder design)
+
+```
+            Engine (one per app)
+              │ one WGC DisplayCapture + D3D11 device, started on first use, stopped when idle
+              ▼ capture callback → every lane
+   Lane A (replay profile)            Lane B (recording profile, only if it differs)
+   converter → surface pool           converter → surface pool
+   pacer (CFR) → HW encoder           pacer (CFR) → HW encoder
+     ├─ RingSink → ReplayRing (RAM)     └─ FileSink → muxer thread → fragmented MP4
+     └─ FileSink (when the recording uses the same profile: shared encoder,
+                  pre-filled from the ring since the last keyframe)
+   save_replay: snapshot (Arc copies) → saver thread → faststart MP4
+```
+
+- Lock order everywhere: engine → lane sinks → ring. The capture callback only takes the
+  lanes read-lock and per-lane locks.
+- Sinks that fail are detached and their error is reported when they are stopped.
+
 ### 2.2.3 Crash recovery (implemented)
 
 - On start, the recording's path is added to `recording-journal.json` in the data folder

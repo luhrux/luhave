@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { api, errorMessage, isCommandError, NOTICES_EVENT, type Bootstrap, type Settings, type ValidationIssue } from "./api";
 import { encoders } from "./encoders.svelte";
 import { recording } from "./recording.svelte";
+import { replay } from "./replay.svelte";
 
 export type Page = "home" | "clips" | "screenshots" | "recording" | "games" | "settings";
 
@@ -39,6 +40,7 @@ class AppState {
       this.settings = boot.settings;
       void encoders.start();
       void recording.start();
+      void replay.start();
       void listen<string[]>(NOTICES_EVENT, (e) => (this.notices = e.payload));
       this.notices = await api.notices();
     } catch (e) {

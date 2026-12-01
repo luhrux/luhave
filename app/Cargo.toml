@@ -28,5 +28,4 @@ workspace = true
 tauri-build = { version = "2", features = [] }
 
 [target."cfg(windows)".dependencies]
-luhave-capture = { version = "0.1.0", path = "../crates/luhave-capture" }
 luhave-engine = { version = "0.1.0", path = "../crates/luhave-engine" }

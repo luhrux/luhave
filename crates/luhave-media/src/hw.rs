@@ -226,10 +226,46 @@ pub struct VideoEncoderSettings {
 /// An encoded packet (refcounted; cheap to keep in a replay buffer).
 pub struct EncodedPacket(pub(crate) Packet);
 
-// SAFETY: packets own refcounted buffers and are moved between threads, never shared.
+/// Stream description (codec parameters + time base) owned independently of the encoder.
+pub struct StreamParams {
+    pub(crate) par: *mut ff::AVCodecParameters,
+    pub(crate) time_base: ff::AVRational,
+    pub(crate) frame_rate: ff::AVRational,
+}
+
+// SAFETY: immutable after creation; only read when creating muxers.
+unsafe impl Send for StreamParams {}
+// SAFETY: see above.
+unsafe impl Sync for StreamParams {}
+
+impl StreamParams {
+    /// Time base of packet timestamps, as units per second (e.g. 60 for 1/60).
+    pub fn units_per_sec(&self) -> i64 {
+        i64::from(self.time_base.den) / i64::from(self.time_base.num.max(1))
+    }
+}
+
+impl Drop for StreamParams {
+    fn drop(&mut self) {
+        // SAFETY: we own the parameters.
+        unsafe { ff::avcodec_parameters_free(&mut self.par) };
+    }
+}
+
+// SAFETY: packets own refcounted buffers. Shared packets (`Arc<EncodedPacket>`) are only
+// read; writers take a new reference first (`new_ref`) and modify that copy.
 unsafe impl Send for EncodedPacket {}
+// SAFETY: see above; no method mutates through `&self`.
+unsafe impl Sync for EncodedPacket {}
 
 impl EncodedPacket {
+    /// A new packet referencing the same data (no copy).
+    pub fn new_ref(&self) -> Option<EncodedPacket> {
+        // SAFETY: valid packet; av_packet_clone adds a buffer reference.
+        let p = unsafe { ff::av_packet_clone(self.0.0) };
+        (!p.is_null()).then(|| EncodedPacket(Packet(p)))
+    }
+
     pub fn pts(&self) -> i64 {
         // SAFETY: valid packet.
         unsafe { (*self.0.0).pts }
@@ -382,6 +418,28 @@ impl HwVideoEncoder {
 
     pub fn name(&self) -> &'static str {
         self.name
+    }
+
+    /// Codec parameters (incl. SPS/PPS extradata) and timing, for muxers that outlive or
+    /// run apart from the encoder (e.g. saving a replay).
+    pub fn stream_params(&self) -> Result<StreamParams> {
+        // SAFETY: plain allocation; filled from an open context.
+        unsafe {
+            let par = ff::avcodec_parameters_alloc();
+            if par.is_null() {
+                return Err(MediaError::Unsupported("out of memory".into()));
+            }
+            let sp = StreamParams {
+                par,
+                time_base: (*self.ctx.0).time_base,
+                frame_rate: (*self.ctx.0).framerate,
+            };
+            check(
+                "copying encoder parameters",
+                ff::avcodec_parameters_from_context(par, self.ctx.0),
+            )?;
+            Ok(sp)
+        }
     }
 
     pub fn fps(&self) -> u32 {

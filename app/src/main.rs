@@ -5,6 +5,7 @@ mod commands;
 mod logging;
 mod recording;
 mod recovery;
+mod replay;
 mod state;
 
 use luhave_core::AppPaths;
@@ -55,10 +56,13 @@ fn run() -> Result<(), String> {
         .plugin(tauri_plugin_opener::init())
         .manage(state)
         .manage(recording::RecordingSlot::default())
+        .manage(replay::ReplayControl::default())
         .manage(journal)
         .invoke_handler(tauri::generate_handler![
             commands::notices,
             commands::dismiss_notices,
+            replay::replay_state,
+            replay::save_replay,
             recording::recording_state,
             recording::start_recording,
             recording::stop_recording,
@@ -72,6 +76,8 @@ fn run() -> Result<(), String> {
             commands::encoder_status,
         ])
         .setup(move |app| {
+            #[cfg(windows)]
+            app.manage(luhave_engine::Engine::new());
             build_tray(app.handle())?;
             spawn_encoder_probe(app.handle().clone());
             recovery::spawn_recovery(app.handle().clone());
@@ -97,8 +103,10 @@ fn run() -> Result<(), String> {
             }
         }
         RunEvent::Exit => {
-            // Finalise an in-progress recording so the file is complete.
+            // Finalise an in-progress recording so the file is complete, then stop capture.
             recording::stop_on_exit(app);
+            #[cfg(windows)]
+            let _ = app.state::<luhave_engine::Engine>().shutdown();
             tracing::info!("exiting");
         }
         _ => {}
@@ -130,6 +138,8 @@ fn spawn_encoder_probe(app: AppHandle) {
             if let Err(e) = tauri::Emitter::emit(&app, ENCODERS_READY_EVENT, ()) {
                 tracing::warn!(error = %e, "could not emit encoders-ready");
             }
+            // Encoders known: start the instant-replay buffer if enabled.
+            replay::apply_async(&app);
         });
     if let Err(e) = spawned {
         tracing::error!(error = %e, "could not start encoder probe thread");

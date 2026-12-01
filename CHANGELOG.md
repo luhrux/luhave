@@ -28,6 +28,11 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   in a dismissible notice.
 - `luhave-media::remux`: file inspection and stream-copy remux to MP4 (faststart).
 - `luhave-library`: look up a clip by path.
+- **Instant replay**: a rolling in-memory buffer of encoded video (duration and memory limits,
+  always keyframe-aligned) that starts automatically; "Save last N s" writes a clip without
+  re-encoding while capture continues; several saves can run at once. Saved replays appear in Clips.
+- Engine restructured around one shared display capture feeding encoder lanes and sinks; a recording
+  whose profile matches the replay profile reuses the replay encoder.
 
 ### Added — Phase 2 (foundation)
 - Cargo workspace: `luhave` (Tauri 2 app), `luhave-core`, `luhave-settings`, `luhave-library`.

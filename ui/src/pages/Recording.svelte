@@ -5,6 +5,7 @@
   import PageHeader from "../lib/PageHeader.svelte";
   import NotYet from "../lib/NotYet.svelte";
   import RecordControl from "../lib/RecordControl.svelte";
+  import ReplayControl from "../lib/ReplayControl.svelte";
 
   const s = $derived(app.settings as Settings);
   const PRESET_DURATIONS = [30, 60, 120];
@@ -90,13 +91,14 @@
     <RecordControl />
     <p class="hint faint">
       Records the primary display with the recording profile below. Video only for now: audio arrives
-      in Phase 6, and instant replay (the buffer below) in Phase 4. Recordings are written crash-safe and
-      appear in Clips when you stop.
+      in Phase 6. Recordings are written crash-safe and appear in Clips when you stop. If the recording
+      and replay profiles encode identically, both share one encoder.
     </p>
   </section>
 
   <section class="card">
     <h2>Instant replay</h2>
+    <ReplayControl />
     <div class="setting">
       <div class="label"><span>Keep a replay buffer</span><span class="hint">Continuously records in memory so you can save what just happened.</span></div>
       <input type="checkbox" class="switch" bind:checked={s.replay.enabled} onchange={() => app.scheduleSave()} />

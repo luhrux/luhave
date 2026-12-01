@@ -38,7 +38,6 @@ pub struct RecordingState {
 
 #[cfg(windows)]
 struct Active {
-    recorder: luhave_engine::Recorder,
     started_at_ms: i64,
     output: PathBuf,
     encoder: String,
@@ -89,7 +88,7 @@ fn emit_state(app: &AppHandle) {
 }
 
 /// `dir/Recording 2026-12-01 20-15-30.mp4`, with a numeric suffix if that exists.
-fn unique_output(dir: &Path, stem: &str) -> PathBuf {
+pub(crate) fn unique_output(dir: &Path, stem: &str) -> PathBuf {
     let first = dir.join(format!("{stem}.mp4"));
     if !first.exists() {
         return first;
@@ -161,7 +160,7 @@ fn stop_blocking(_app: &AppHandle) -> Result<(), String> {
 
 #[cfg(windows)]
 fn start_blocking(app: &AppHandle) -> Result<(), String> {
-    use luhave_engine::{Recorder, RecordingSpec};
+    use luhave_engine::RecordingSpec;
     use luhave_media::Resolved;
 
     let slot = app.state::<RecordingSlot>();
@@ -203,14 +202,14 @@ fn start_blocking(app: &AppHandle) -> Result<(), String> {
     );
     let output = unique_output(&dir, &stem);
 
-    let recorder = Recorder::start(RecordingSpec {
-        output: output.clone(),
-        profile: profile.clone(),
-        backend,
-        monitor: luhave_capture::Monitor::primary(),
-        capture_cursor: true,
-    })
-    .map_err(|e| format!("Could not start recording: {e}"))?;
+    // Shares the instant-replay encoder automatically when the profiles encode identically.
+    app.state::<luhave_engine::Engine>()
+        .start_recording(RecordingSpec {
+            output: output.clone(),
+            profile: profile.clone(),
+            backend,
+        })
+        .map_err(|e| format!("Could not start recording: {e}"))?;
     let encoder = luhave_media::Backend::display_name(backend).to_owned();
     let started_at_ms = luhave_core::time::unix_millis();
     // Journal the file so it can be recovered if Luhave dies before the recording is stopped.
@@ -221,7 +220,6 @@ fn start_blocking(app: &AppHandle) -> Result<(), String> {
             encoder: encoder.clone(),
         });
     inner.active = Some(Active {
-        recorder,
         started_at_ms,
         output,
         encoder,
@@ -242,9 +240,9 @@ fn stop_blocking(app: &AppHandle) -> Result<(), String> {
         luhave_settings::VideoCodec::Hevc => "hevc",
         luhave_settings::VideoCodec::Av1 => "av1",
     };
-    let summary = active
-        .recorder
-        .stop()
+    let summary = app
+        .state::<luhave_engine::Engine>()
+        .stop_recording()
         .map_err(|e| format!("The recording did not finish cleanly: {e}"))?;
 
     let size_bytes = std::fs::metadata(&summary.output)

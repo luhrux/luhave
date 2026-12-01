@@ -2,12 +2,13 @@
   import { onMount } from "svelte";
   import { api, errorMessage, type LibraryStats, type StorageInfo } from "../lib/api";
   import { app } from "../lib/state.svelte";
-  import { formatBytes, formatMbps, formatSeconds } from "../lib/format";
+  import { formatBytes, formatMbps } from "../lib/format";
   import PageHeader from "../lib/PageHeader.svelte";
   import Icon from "../lib/Icon.svelte";
   import { describe, encoders } from "../lib/encoders.svelte";
   import { recording } from "../lib/recording.svelte";
   import RecordControl from "../lib/RecordControl.svelte";
+  import ReplayControl from "../lib/ReplayControl.svelte";
   import { onLibraryChanged } from "../lib/events";
 
   let storage = $state<StorageInfo | null>(null);
@@ -62,10 +63,10 @@
         <span class="badge"><span class="dot"></span>Idle</span>
       {/if}
     </div>
+    <ReplayControl compact />
     <RecordControl compact />
     <table class="plain">
       <tbody>
-        <tr><td class="muted">Instant replay</td><td>{app.settings?.replay.enabled ? `Set to last ${formatSeconds(app.settings.replay.duration_secs)}` : "Off"} <span class="faint">· buffer arrives in Phase 4</span></td></tr>
         <tr><td class="muted">Replay profile</td><td>{replayProfile?.name ?? "—"} <span class="faint">· {bitrateLabel(replayProfile)}</span></td></tr>
         <tr><td class="muted">Recording profile</td><td>{recordProfile?.name ?? "—"} <span class="faint">· {bitrateLabel(recordProfile)}</span></td></tr>
         {#each [["Replay encoder", encoders.status?.replay], ["Recording encoder", encoders.status?.recording]] as const as [label, pe] (label)}

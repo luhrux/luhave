@@ -1,5 +1,6 @@
-//! Luhave's recording engine: wires capture, GPU conversion, encoding and muxing together
-//! on dedicated threads. UI-agnostic; the app drives it through [`Recorder`].
+//! Luhave's capture engine: one shared display capture feeds encoder *lanes*; each lane's
+//! packets go to sinks (the instant-replay ring, a recording file, or both). UI-agnostic;
+//! the app drives it through [`Engine`].
 
 #[derive(Debug, thiserror::Error)]
 pub enum EngineError {
@@ -15,7 +16,14 @@ pub enum EngineError {
 
 pub type Result<T> = std::result::Result<T, EngineError>;
 
+pub mod ring;
+
 #[cfg(windows)]
-mod recorder;
+mod engine;
 #[cfg(windows)]
-pub use recorder::{Recorder, RecordingSpec, RecordingSummary};
+mod lane;
+#[cfg(windows)]
+mod sinks;
+
+#[cfg(windows)]
+pub use engine::{Engine, RecordingSpec, RecordingSummary, ReplaySaved, ReplaySpec, ReplayStatus};

@@ -233,6 +233,27 @@ export const ENCODERS_READY_EVENT = "encoders-ready";
 export const RECORDING_STATE_EVENT = "recording-state";
 export const LIBRARY_CHANGED_EVENT = "library-changed";
 export const NOTICES_EVENT = "notices";
+export const REPLAY_STATE_EVENT = "replay-state";
+
+export interface ReplayStatus {
+  active: boolean;
+  target_secs: number;
+  buffered_secs: number;
+  buffered_bytes: number;
+  max_bytes: number;
+  encoder: string | null;
+  width: number;
+  height: number;
+  fps: number;
+}
+
+export interface ReplayUiState {
+  enabled: boolean;
+  status: ReplayStatus | null;
+  error: string | null;
+  last_saved: { output: string; duration_secs: number; bytes: number; clip_id: number | null } | null;
+  waiting_for_encoders: boolean;
+}
 
 export interface RecordingSummary {
   output: string;
@@ -283,6 +304,8 @@ export const api = {
   encoderStatus: () => invoke<EncoderStatus>("encoder_status"),
   notices: () => invoke<string[]>("notices"),
   dismissNotices: () => invoke<void>("dismiss_notices"),
+  replayState: () => invoke<ReplayUiState>("replay_state"),
+  saveReplay: (seconds?: number) => invoke<ReplayUiState>("save_replay", { seconds: seconds ?? null }),
   recordingState: () => invoke<RecordingState>("recording_state"),
   startRecording: () => invoke<RecordingState>("start_recording"),
   stopRecording: () => invoke<RecordingState>("stop_recording"),

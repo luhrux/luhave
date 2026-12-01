@@ -1,0 +1,297 @@
+//! Instant replay: keeps the engine's replay buffer in line with the settings and saves
+//! clips from it.
+
+use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard};
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager};
+
+use crate::recording::LIBRARY_CHANGED_EVENT;
+
+pub const REPLAY_STATE_EVENT: &str = "replay-state";
+
+#[derive(Clone, Serialize)]
+pub struct SavedReplay {
+    output: PathBuf,
+    duration_secs: f64,
+    bytes: u64,
+    clip_id: Option<i64>,
+}
+
+#[cfg(windows)]
+type Status = luhave_engine::ReplayStatus;
+#[cfg(not(windows))]
+type Status = ();
+
+#[derive(Clone, Serialize)]
+pub struct ReplayUiState {
+    /// What the settings ask for.
+    enabled: bool,
+    /// Live buffer status (inactive while disabled, starting, or failed).
+    status: Option<Status>,
+    /// Why the buffer is not running although enabled (e.g. encoder unavailable).
+    error: Option<String>,
+    last_saved: Option<SavedReplay>,
+    /// Encoder tests have not finished yet.
+    waiting_for_encoders: bool,
+}
+
+/// The replay configuration currently running, to avoid needless restarts.
+#[cfg(windows)]
+#[derive(Clone, PartialEq)]
+struct Applied {
+    video: luhave_settings::VideoSettings,
+    backend: luhave_media::Backend,
+    secs: u32,
+    max_bytes: usize,
+}
+
+#[derive(Default)]
+struct Inner {
+    #[cfg(windows)]
+    applied: Option<Applied>,
+    error: Option<String>,
+    last_saved: Option<SavedReplay>,
+}
+
+#[derive(Default)]
+pub struct ReplayControl {
+    inner: Mutex<Inner>,
+    /// Serialises apply() calls (settings saves can come in quick succession).
+    apply_lock: Mutex<()>,
+}
+
+impl ReplayControl {
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(|p| p.into_inner())
+    }
+}
+
+pub fn ui_state(app: &AppHandle) -> ReplayUiState {
+    let state = app.state::<crate::state::AppState>();
+    let enabled = state.settings().replay.enabled;
+    let waiting_for_encoders = state.encoders().is_none();
+    let ctl = app.state::<ReplayControl>();
+    let inner = ctl.lock();
+    #[cfg(windows)]
+    let status = Some(app.state::<luhave_engine::Engine>().replay_status());
+    #[cfg(not(windows))]
+    let status = None;
+    ReplayUiState {
+        enabled,
+        status,
+        error: inner.error.clone(),
+        last_saved: inner.last_saved.clone(),
+        waiting_for_encoders,
+    }
+}
+
+pub fn emit_state(app: &AppHandle) {
+    if let Err(e) = app.emit(REPLAY_STATE_EVENT, ui_state(app)) {
+        tracing::warn!(error = %e, "could not emit replay state");
+    }
+}
+
+/// Apply the replay settings on a worker thread (start, restart or stop the buffer).
+pub fn apply_async(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        apply(&app);
+        emit_state(&app);
+    });
+}
+
+#[cfg(not(windows))]
+fn apply(app: &AppHandle) {
+    let ctl = app.state::<ReplayControl>();
+    ctl.lock().error = Some(
+        "Instant replay is not implemented on this platform yet (Linux capture is planned).".into(),
+    );
+}
+
+#[cfg(windows)]
+fn apply(app: &AppHandle) {
+    use luhave_media::Resolved;
+
+    let ctl = app.state::<ReplayControl>();
+    let _serial = ctl.apply_lock.lock().unwrap_or_else(|p| p.into_inner());
+    let engine = app.state::<luhave_engine::Engine>();
+    let state = app.state::<crate::state::AppState>();
+    let settings = state.settings().clone();
+
+    let stop = |ctl: &ReplayControl, error: Option<String>| {
+        if let Err(e) = engine.stop_replay() {
+            tracing::error!(error = %e, "stopping instant replay");
+        }
+        let mut i = ctl.lock();
+        i.applied = None;
+        i.error = error;
+    };
+
+    if !settings.replay.enabled {
+        stop(&ctl, None);
+        return;
+    }
+    let Some(report) = state.encoders() else {
+        return; // called again when the encoder probe finishes
+    };
+    let Some(profile) = settings.profile(&settings.replay.profile_id).cloned() else {
+        stop(
+            &ctl,
+            Some(
+                "The selected replay profile no longer exists. Choose one on the Recording page."
+                    .into(),
+            ),
+        );
+        return;
+    };
+    let backend = match report.resolve(profile.video.codec, profile.video.encoder) {
+        Resolved::Ok { backend, .. } => backend,
+        Resolved::Unavailable { reason } => {
+            stop(
+                &ctl,
+                Some(format!(
+                    "The encoder for \"{}\" is unavailable: {reason}",
+                    profile.name
+                )),
+            );
+            return;
+        }
+    };
+    let desired = Applied {
+        video: profile.video.clone(),
+        backend,
+        secs: settings.replay.duration_secs,
+        max_bytes: settings.replay.max_memory_mb as usize * 1024 * 1024,
+    };
+    if ctl.lock().applied.as_ref() == Some(&desired) {
+        return; // already running exactly like this
+    }
+    if let Err(e) = engine.stop_replay() {
+        tracing::error!(error = %e, "stopping instant replay before restart");
+    }
+    let result = engine.start_replay(luhave_engine::ReplaySpec {
+        profile,
+        backend,
+        duration_secs: desired.secs,
+        max_memory_bytes: desired.max_bytes,
+    });
+    let mut i = ctl.lock();
+    match result {
+        Ok(()) => {
+            i.applied = Some(desired);
+            i.error = None;
+        }
+        Err(e) => {
+            tracing::error!(error = %e, "could not start instant replay");
+            i.applied = None;
+            i.error = Some(format!("Instant replay could not start: {e}"));
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn replay_state(app: AppHandle) -> Result<ReplayUiState, String> {
+    Ok(ui_state(&app))
+}
+
+/// Save the last `seconds` (default: the configured replay length) as a clip.
+#[tauri::command]
+pub async fn save_replay(app: AppHandle, seconds: Option<f64>) -> Result<ReplayUiState, String> {
+    let worker = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || save_blocking(&worker, seconds))
+        .await
+        .map_err(|e| format!("internal error: {e}"))?;
+    if result.is_ok() {
+        let _ = app.emit(LIBRARY_CHANGED_EVENT, ());
+    }
+    emit_state(&app);
+    result.map(|()| ui_state(&app))
+}
+
+#[cfg(not(windows))]
+fn save_blocking(_app: &AppHandle, _seconds: Option<f64>) -> Result<(), String> {
+    Err("Instant replay is not implemented on this platform yet.".into())
+}
+
+#[cfg(windows)]
+fn save_blocking(app: &AppHandle, seconds: Option<f64>) -> Result<(), String> {
+    use luhave_library::{ClipKind, NewClip};
+
+    let state = app.state::<crate::state::AppState>();
+    let settings = state.settings().clone();
+    let secs = seconds.unwrap_or(f64::from(settings.replay.duration_secs));
+    let dir = settings
+        .storage
+        .clips_dir
+        .clone()
+        .unwrap_or_else(|| state.paths.default_clips_dir.clone());
+    let stem = format!(
+        "Replay {}",
+        luhave_core::time::LocalTime::now().file_stamp()
+    );
+    let output = crate::recording::unique_output(&dir, &stem);
+    let created_at_ms = luhave_core::time::unix_millis();
+
+    let handle = app
+        .state::<luhave_engine::Engine>()
+        .save_replay(secs, output)
+        .map_err(|e| format!("Could not save the replay: {e}"))?;
+    let saved = handle
+        .join()
+        .map_err(|_| "The replay saver crashed.".to_string())?
+        .map_err(|e| format!("Could not save the replay: {e}"))?;
+
+    let profile = settings.profile(&settings.replay.profile_id);
+    let codec = profile.map(|p| match p.video.codec {
+        luhave_settings::VideoCodec::H264 => "h264",
+        luhave_settings::VideoCodec::Hevc => "hevc",
+        luhave_settings::VideoCodec::Av1 => "av1",
+    });
+    let clip = NewClip {
+        path: saved.output.clone(),
+        title: saved
+            .output
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "Replay".into()),
+        kind: ClipKind::Replay,
+        game_id: None,
+        created_at_ms,
+        duration_ms: (saved.duration_secs * 1000.0).round() as i64,
+        width: Some(saved.width),
+        height: Some(saved.height),
+        fps: Some(f64::from(saved.fps)),
+        video_codec: codec.map(Into::into),
+        encoder: Some(saved.encoder.into()),
+        audio_tracks: 0,
+        size_bytes: std::fs::metadata(&saved.output)
+            .map(|m| m.len())
+            .unwrap_or(saved.bytes),
+    };
+    let registered = state
+        .library()
+        .and_then(|lib| lib.add_clip(&clip).map_err(|e| e.to_string()));
+    let ctl = app.state::<ReplayControl>();
+    let mut inner = ctl.lock();
+    let record = |clip_id| SavedReplay {
+        output: saved.output.clone(),
+        duration_secs: saved.duration_secs,
+        bytes: saved.bytes,
+        clip_id,
+    };
+    match registered {
+        Ok(id) => {
+            inner.last_saved = Some(record(Some(id)));
+            Ok(())
+        }
+        Err(e) => {
+            inner.last_saved = Some(record(None));
+            Err(format!(
+                "The replay was saved to {}, but adding it to the library failed: {e}",
+                saved.output.display()
+            ))
+        }
+    }
+}

@@ -6,9 +6,9 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested · `[?]`
 1. Fresh checkout: `powershell -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1` (pinned, SHA-256 verified).
 2. Ship FFmpeg DLLs next to `luhave.exe` for direct launches (today only `cargo run`/`tauri dev`
    get them via the runner).
-3. Pause/resume; optional faststart finalize on normal stop (`remux::remux_to_mp4` exists).
-4. Instant replay (Phase 4): reuse the pacer/encoder output into a packet ring.
-5. Audio (Phase 6) before the recorder is considered complete.
+3. Global hotkeys (Phase 6, pulled forward): save replay / toggle recording must work in games.
+4. Audio (Phase 6): WASAPI tracks into the same lanes/sinks.
+5. Pause/resume; optional faststart finalize on normal stop (`remux::remux_to_mp4` exists).
 
 Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-capture -p luhave-engine`
 (optional `LUHAVE_TEST_OUT=<dir>` for the test recording). Without the variable they pass trivially.
@@ -80,9 +80,20 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [ ] Linux: portal + PipeWire capture; X11 capture; VAAPI/NVENC
 
 ## Phase 4 — Instant replay
-- [ ] Packet ring (duration + byte cap, keyframe-aligned eviction)
-- [ ] Snapshot + stream-copy save, concurrent saves
-- [ ] Tests: rotation, concurrent saves, keyframe start, A/V offset
+- [x] Packet ring (duration + byte cap, GOP-aligned eviction, always starts on a keyframe); 6 unit tests
+- [x] Snapshot (Arc copies) + stream-copy save on its own thread (faststart MP4); concurrent saves
+- [x] Engine refactor: one shared capture → encoder lanes → sinks (ring / recording file);
+      identical replay+recording profiles share one encoder (recording starts at the last buffered keyframe)
+- [x] App: replay starts when encoders are known and settings enable it; restarts only when its
+      settings change; Save replay button (Home + Recording), saved clips registered as Replay
+- [x] Verified on hardware: concurrent 2 s / full saves start on keyframes and decode cleanly;
+      capture continues during saves; shared and separate-lane recordings while replay runs
+- [x] Verified in the app: auto-start, 12 s save (724 frames, 0 decode errors), recording alongside, toggle off/on
+- [ ] Save-replay hotkey (Phase 6 global hotkeys) and save notification/sound
+- [ ] Save length choices at save time (30/60/120) beyond the configured length
+- [ ] A/V sync tests (needs audio, Phase 6)
+- [ ] Measure memory in a release build. Debug build with replay running: luhave.exe 431 MB private
+      (93 MB ring for 30 s; the rest D3D11/NVENC driver allocations); investigate in Phase 10
 
 ## Phase 5 — Recording configuration
 - [x] Data model: bitrate (kbps exact), rc modes, presets, advanced options, size estimates, profiles import/export

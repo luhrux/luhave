@@ -110,6 +110,8 @@ pub async fn save_settings(
     luhave_settings::save(&state.paths.settings_file(), &settings)?;
     crate::apply_window_theme(&app, &settings);
     *state.settings() = settings.clone();
+    // Start/stop/restart the replay buffer if its settings changed (no-op otherwise).
+    crate::replay::apply_async(&app);
     tracing::debug!("settings saved");
     Ok(settings)
 }
