@@ -4,12 +4,15 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested · `[?]`
 
 ## ⏭ Next steps (resume here)
 1. Fresh checkout: `powershell -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1` (pinned, SHA-256 verified).
-2. WGC display capture → D3D11 texture (new crate `luhave-capture`, `windows` crate), with a
-   frame-pacing/timestamp test.
-3. D3D11 Video Processor (scale + BGRA→NV12) → `AV_PIX_FMT_D3D11` hw frames → NVENC, using
-   `encoders::rate_control_params` (same mapping the probe verified) → fragmented MP4.
-4. Ship FFmpeg DLLs next to `luhave.exe` for direct launches (today only `cargo run`/`tauri dev`
+2. Wire `luhave_engine::Recorder` into the app: start/stop command, recording status event,
+   Recording page button, add finished files to the clip library (DB row + metadata).
+3. Ship FFmpeg DLLs next to `luhave.exe` for direct launches (today only `cargo run`/`tauri dev`
    get them via the runner).
+4. Faststart finalize (remux fragmented → regular MP4 on stop), pause/resume.
+5. Audio (Phase 6) before the recorder is considered complete.
+
+Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-capture -p luhave-engine`
+(optional `LUHAVE_TEST_OUT=<dir>` for the test recording). Without the variable they pass trivially.
 
 ## Phase 1 — Research & architecture ✅
 - [x] Environment inspection, technology evaluation, architecture, roadmap
@@ -51,13 +54,21 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested · `[?]`
 - [ ] VA-API probe (needs hw frame contexts; with Linux capture)
 - [ ] SVT-AV1 prints its own banner/warnings to stdout (library-internal; invisible in release builds)
 - [ ] Verify applied rc mode/bitrate in output metadata (Phase 5 read-back)
-- [ ] WGC display + window capture → D3D11 texture
+- [x] WGC display capture → D3D11 texture (`luhave-capture`): cursor option, borderless on Win11,
+      MinUpdateInterval when supported, pool recreate on resolution change. Test: 46 frames/1.5 s, sizes + timestamps OK
+- [ ] WGC window/game capture (per-window item)
 - [ ] DXGI Desktop Duplication fallback
-- [ ] D3D11 Video Processor scale + NV12/P010 conversion
-- [ ] D3D11 hw frames → NVENC (H.264/HEVC): **testable here**
+- [x] D3D11 Video Processor: scale + letterbox + BGRA→NV12 (BT.709 limited) straight into encoder surfaces
+- [ ] P010 / HDR path
+- [x] D3D11 hw frames → NVENC H.264: verified end to end (4 s, 240/240 frames, 60/1, 20.0 Mbps CBR, bt709/tv,
+      decoded frame visually checked). Frame pool: on-demand textures with an in-flight cap
+      (NV12 render-target texture *arrays* are rejected by the driver with E_INVALIDARG)
+- [?] HEVC NVENC recording (encoder probe OK; not yet recorded end to end)
 - [?] AMF / QSV paths (no hardware available)
-- [ ] Software fallback (OpenH264 / SVT-AV1)
-- [ ] Manual recording: fragmented MP4 → faststart finalize; pause/resume
+- [ ] Software fallback recording (OpenH264 / SVT-AV1) needs a GPU→CPU readback path
+- [x] Constant-frame-rate pacer (repeat unchanged frames by reference, skip ticks if behind; all counted)
+- [x] Fragmented MP4 writer on its own thread, bounded queue
+- [ ] Manual recording in the app (start/stop UI + hotkey), faststart finalize; pause/resume
 - [ ] Linux: portal + PipeWire capture; X11 capture; VAAPI/NVENC
 
 ## Phase 4 — Instant replay

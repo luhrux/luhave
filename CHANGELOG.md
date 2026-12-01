@@ -13,6 +13,13 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Encoder resolution without silent fallback; Home shows the encoder each profile will use, and
   Settings → Encoders lists the verified matrix with reasons for anything unavailable.
 - FFmpeg log messages go to Luhave's log files.
+- `luhave-capture`: Windows Graphics Capture of a display into D3D11 textures; GPU video-processor
+  conversion (scale, letterbox, BGRA→NV12 BT.709) directly into encoder surfaces.
+- `luhave-media`: D3D11 hardware frame pool, hardware video encoder (strict option handling),
+  fragmented MP4 muxer.
+- `luhave-engine`: `Recorder` — capture → GPU convert → constant-frame-rate pacer → encoder → muxer on
+  dedicated threads with bounded queues and drop/repeat statistics. First end-to-end recording verified
+  (NVENC H.264 1080p60).
 
 ### Added — Phase 2 (foundation)
 - Cargo workspace: `luhave` (Tauri 2 app), `luhave-core`, `luhave-settings`, `luhave-library`.

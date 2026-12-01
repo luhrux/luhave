@@ -140,6 +140,27 @@ Why not the alternatives:
   NVENC > AMF > QSV > VA-API > software. An explicit choice is used only if available,
   otherwise it is reported as unavailable and **never substituted**.
 
+### 2.2.2 Recording pipeline (implemented, Windows)
+
+```
+WGC FrameArrived (OS thread pool)
+  └─ D3D11 video processor: WGC BGRA texture → NV12 surface from FFmpeg's D3D11 pool
+     (scale + letterbox + BT.709 limited range; no CPU copy) → "latest" slot (newest wins)
+luhave-pacer thread (every 1/fps)
+  └─ take latest, or re-reference the previous surface if the screen did not change
+     → hardware encoder (pts = tick index → exact CFR) → bounded channel (256 packets)
+luhave-muxer thread
+  └─ fragmented MP4 (crash-safe) → disk
+```
+
+- One D3D11 device (multithread-protected) is shared by capture, conversion and FFmpeg.
+- Encoder surfaces are individual NV12 render-target textures. Drivers reject NV12
+  render-target *arrays*. A counter caps outstanding references (16), and
+  `av_hwframe_get_buffer` beyond that is refused and counted as a drop, so capture never blocks.
+- Every abnormal event is counted and reported in `RecordingSummary`: superseded,
+  repeated, dropped (pool exhausted), skipped ticks, conversion errors.
+- If the pacer falls behind real time, it skips ticks instead of drifting.
+
 ### 2.3 Instant replay: **in-memory encoded-packet ring buffer**
 
 Options evaluated: rolling segment files on disk, a raw-frame circular buffer, and an

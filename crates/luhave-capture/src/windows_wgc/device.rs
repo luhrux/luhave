@@ -1,0 +1,110 @@
+//! The D3D11 device shared by capture, GPU conversion and the hardware encoder.
+
+use std::os::raw::c_void;
+
+use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
+use windows::Win32::Foundation::HMODULE;
+use windows::Win32::Graphics::Direct3D::{
+    D3D_DRIVER_TYPE_HARDWARE, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_11_1,
+};
+use windows::Win32::Graphics::Direct3D11::{
+    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_VIDEO_SUPPORT, D3D11_SDK_VERSION,
+    D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Multithread,
+};
+use windows::Win32::Graphics::Dxgi::IDXGIDevice;
+use windows::Win32::System::WinRT::Direct3D11::CreateDirect3D11DeviceFromDXGIDevice;
+use windows::core::Interface;
+
+use crate::{CaptureError, Result};
+
+/// A hardware D3D11 device with video support and multithread protection enabled
+/// (capture callbacks and the encoder thread both submit work to it).
+#[derive(Clone)]
+pub struct D3dDevice {
+    pub(crate) device: ID3D11Device,
+    pub(crate) context: ID3D11DeviceContext,
+    pub(crate) winrt: IDirect3DDevice,
+}
+
+// SAFETY: D3D11 devices are free-threaded; the immediate context is protected by
+// `SetMultithreadProtected(true)` below. The WinRT wrapper is agile.
+unsafe impl Send for D3dDevice {}
+// SAFETY: see above.
+unsafe impl Sync for D3dDevice {}
+
+impl D3dDevice {
+    /// Create a device on the default hardware adapter.
+    pub fn new() -> Result<Self> {
+        let mut device = None;
+        let mut context = None;
+        // SAFETY: out-pointers are valid locals; feature level slice outlives the call.
+        unsafe {
+            D3D11CreateDevice(
+                None,
+                D3D_DRIVER_TYPE_HARDWARE,
+                HMODULE::default(),
+                D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
+                Some(&[D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0]),
+                D3D11_SDK_VERSION,
+                Some(&mut device),
+                None,
+                Some(&mut context),
+            )
+        }
+        .map_err(CaptureError::win("creating the Direct3D 11 device"))?;
+        let device: ID3D11Device =
+            device.ok_or_else(|| CaptureError::Unsupported("no D3D11 device returned".into()))?;
+        let context: ID3D11DeviceContext =
+            context.ok_or_else(|| CaptureError::Unsupported("no D3D11 context returned".into()))?;
+
+        let mt: ID3D11Multithread = context
+            .cast()
+            .map_err(CaptureError::win("enabling D3D11 multithreading"))?;
+        // SAFETY: simple setter on a valid interface.
+        let _ = unsafe { mt.SetMultithreadProtected(true) };
+
+        let dxgi: IDXGIDevice = device
+            .cast()
+            .map_err(CaptureError::win("querying the DXGI device"))?;
+        // SAFETY: dxgi is a valid DXGI device.
+        let inspectable = unsafe { CreateDirect3D11DeviceFromDXGIDevice(&dxgi) }
+            .map_err(CaptureError::win("creating the WinRT Direct3D device"))?;
+        let winrt: IDirect3DDevice = inspectable
+            .cast()
+            .map_err(CaptureError::win("casting the WinRT Direct3D device"))?;
+
+        Ok(Self {
+            device,
+            context,
+            winrt,
+        })
+    }
+
+    /// The WinRT wrapper. (Accessed through a method so closures capture the whole
+    /// `D3dDevice`, which is `Send + Sync`, rather than the bare field, which is not.)
+    pub(crate) fn winrt(&self) -> &IDirect3DDevice {
+        &self.winrt
+    }
+
+    /// Name of the GPU this device runs on (for logs and the UI).
+    pub fn adapter_name(&self) -> String {
+        let name = || -> windows::core::Result<String> {
+            let dxgi: IDXGIDevice = self.device.cast()?;
+            // SAFETY: valid interfaces; GetDesc fills a plain struct.
+            let desc = unsafe { dxgi.GetAdapter()?.GetDesc()? };
+            let len = desc
+                .Description
+                .iter()
+                .position(|&c| c == 0)
+                .unwrap_or(desc.Description.len());
+            Ok(String::from_utf16_lossy(&desc.Description[..len]))
+        };
+        name().unwrap_or_else(|_| "unknown GPU".into())
+    }
+
+    /// A new owning reference to the raw `ID3D11Device*` (reference count +1). The
+    /// receiver (FFmpeg's D3D11 device context) becomes responsible for releasing it.
+    pub fn new_raw_device_ref(&self) -> *mut c_void {
+        self.device.clone().into_raw()
+    }
+}

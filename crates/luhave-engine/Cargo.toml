@@ -1,0 +1,22 @@
+[package]
+name = "luhave-engine"
+description = "Capture → encode → mux pipeline orchestration for Luhave"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+luhave-capture = { path = "../luhave-capture" }
+luhave-media = { path = "../luhave-media" }
+luhave-settings = { path = "../luhave-settings" }
+serde = { version = "1.0.229", features = ["derive"] }
+thiserror = "2.0.21"
+tracing = "0.1.44"
+
+[dev-dependencies]
+serde_json = "1.0.154"
+tempfile = "3.27.0"
