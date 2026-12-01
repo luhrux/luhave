@@ -3,6 +3,18 @@
 Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested · `[?]` implemented but **unverified** (no hardware/platform to test)
 
 ## ⏭ Next steps (resume here)
+**In progress: Phase 8 clip library player.** Done: `luhave_media::thumb::thumbnail` (decode → scale →
+MJPEG) and `remux::trim_to_mp4` (lossless, starts at the keyframe before the in point), both tested.
+Remaining, in order:
+  a. App: enable Tauri `protocol-asset`, allow each clip file / the thumbnail dir in the asset scope at
+     runtime; commands clip_get, clip_set_favorite, clip_rename, clip_delete (Recycle Bin via
+     SHFileOperationW + FOF_ALLOWUNDO, confirm first), clip_reveal (opener reveal_item_in_dir),
+     clip_trim (→ new Export clip in the library).
+  b. Background thumbnail worker (clips without thumbnail → thumbnail_dir/<id>.jpg → set_thumbnail → event).
+  c. UI: thumbnails in the grid; player view (custom controls: play/pause, timeline seek, volume,
+     speed, fullscreen, time) with trim in/out handles; rename/favorite/delete/reveal.
+  d. Check that WebView2 seeks fragmented-MP4 recordings; if not, faststart-remux on stop.
+
 1. Fresh checkout: `powershell -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1` (pinned, SHA-256 verified).
 2. Ship FFmpeg DLLs next to `luhave.exe` for direct launches (today only `cargo run`/`tauri dev`
    get them via the runner).

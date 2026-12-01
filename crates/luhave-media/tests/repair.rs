@@ -4,7 +4,35 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use luhave_media::remux::{inspect, remux_to_mp4};
+use luhave_media::remux::{inspect, remux_to_mp4, trim_to_mp4};
+
+#[test]
+fn trims_losslessly_from_the_previous_keyframe() {
+    let dir = tempfile::tempdir().unwrap();
+    let full = dir.path().join("full.mp4");
+    make_fragmented(&full); // 6 s, keyframe every 1 s
+    let out = dir.path().join("trim.mp4");
+    let st = trim_to_mp4(&full, &out, 2_400_000, 4_000_000).unwrap();
+    assert_eq!(
+        st.start_us, 2_000_000,
+        "starts at the keyframe before 2.4 s: {st:?}"
+    );
+    assert_eq!(decode_errors(&out), "");
+    let info = inspect(&out).unwrap();
+    assert!((1_900..=2_100).contains(&info.duration_ms), "{info:?}");
+}
+
+#[test]
+fn makes_a_jpeg_thumbnail() {
+    let dir = tempfile::tempdir().unwrap();
+    let full = dir.path().join("full.mp4");
+    make_fragmented(&full);
+    let jpg = dir.path().join("t.jpg");
+    luhave_media::thumb::thumbnail(&full, &jpg, 1.0, 320).unwrap();
+    let bytes = std::fs::read(&jpg).unwrap();
+    assert_eq!(&bytes[..2], &[0xFF, 0xD8], "JPEG signature");
+    assert!(bytes.len() > 1000);
+}
 
 fn ffmpeg() -> PathBuf {
     let exe = if cfg!(windows) {

@@ -125,6 +125,20 @@ pub struct RemuxStats {
 /// overwritten if it exists.
 pub fn remux_to_mp4(input: &Path, output: &Path) -> Result<RemuxStats> {
     let src = Input::open(input)?;
+    let (out, map, tbs) = open_copy_output(&src, output)?;
+    let pkt = Packet::new().ok_or_else(|| MediaError::Unsupported("out of memory".into()))?;
+    remux_packets(&src, &out, &map, &tbs, &pkt)
+}
+
+/// Stream index map and (input, output) time bases for a stream copy.
+type CopyMap = (
+    OutputCtx,
+    Vec<Option<i32>>,
+    Vec<(ff::AVRational, ff::AVRational)>,
+);
+
+/// Create a faststart MP4 at `output` with a copy of every audio/video stream of `src`.
+fn open_copy_output(src: &Input, output: &Path) -> Result<CopyMap> {
     let out_c = c_path(output)?;
     let mut oc: *mut ff::AVFormatContext = ptr::null_mut();
     // SAFETY: out-pointer is a local; strings are valid.
@@ -193,8 +207,17 @@ pub fn remux_to_mp4(input: &Path, output: &Path) -> Result<RemuxStats> {
             }
         }
     }
+    Ok((out, map, tbs))
+}
 
-    let pkt = Packet::new().ok_or_else(|| MediaError::Unsupported("out of memory".into()))?;
+/// Copy every packet (repair mode: stop at the first truncated/corrupt one) and finalise.
+fn remux_packets(
+    src: &Input,
+    out: &OutputCtx,
+    map: &[Option<i32>],
+    tbs: &[(ff::AVRational, ff::AVRational)],
+    pkt: &Packet,
+) -> Result<RemuxStats> {
     let mut stats = RemuxStats {
         packets: 0,
         truncated: false,
@@ -239,6 +262,134 @@ pub fn remux_to_mp4(input: &Path, output: &Path) -> Result<RemuxStats> {
         check("finalising the repaired file", ff::av_write_trailer(out.0))?;
     }
     Ok(stats)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrimStats {
+    /// Where the copy actually starts in the source (µs): the keyframe at or before the
+    /// requested start.
+    pub start_us: i64,
+    /// Length of the output (µs, video).
+    pub duration_us: i64,
+    pub packets: u64,
+}
+
+/// Copy `[start_us, end_us]` of `input` to a new faststart MP4 without re-encoding.
+///
+/// The copy starts at the video keyframe at or before `start_us` (so it is decodable and
+/// lossless); audio before that keyframe is dropped. Timestamps start at zero.
+pub fn trim_to_mp4(input: &Path, output: &Path, start_us: i64, end_us: i64) -> Result<TrimStats> {
+    if end_us <= start_us {
+        return Err(MediaError::Unsupported(
+            "the end must be after the start".into(),
+        ));
+    }
+    let src = Input::open(input)?;
+    let mut dec: *const ff::AVCodec = ptr::null();
+    // SAFETY: valid context.
+    let vi = unsafe {
+        ff::av_find_best_stream(
+            src.0,
+            ff::AVMediaType::AVMEDIA_TYPE_VIDEO,
+            -1,
+            -1,
+            &mut dec,
+            0,
+        )
+    };
+    if vi < 0 {
+        return Err(MediaError::Unsupported("the clip has no video".into()));
+    }
+    let (out, map, tbs) = open_copy_output(&src, output)?;
+    // SAFETY: valid context; µs is AV_TIME_BASE when stream_index is -1.
+    if start_us > 0 {
+        check("seeking in the clip", unsafe {
+            ff::av_seek_frame(src.0, -1, start_us, ff::AVSEEK_FLAG_BACKWARD)
+        })?;
+    }
+    let micros = ff::AVRational {
+        num: 1,
+        den: 1_000_000,
+    };
+    let pkt = Packet::new().ok_or_else(|| MediaError::Unsupported("out of memory".into()))?;
+    let mut base_us: Option<i64> = None;
+    let mut last_video_us = 0i64;
+    let mut packets = 0u64;
+    let mut video_done = false;
+    loop {
+        // SAFETY: valid input context and packet.
+        let r = unsafe { ff::av_read_frame(src.0, pkt.0) };
+        if r < 0 {
+            break; // EOF (or damaged tail: copy what is readable)
+        }
+        // SAFETY: packet just filled; all stream indices come from the demuxer.
+        unsafe {
+            let idx = (*pkt.0).stream_index as usize;
+            let is_video = idx as i32 == vi;
+            let (itb, otb) = tbs[idx];
+            let ts = if (*pkt.0).pts != ff::AV_NOPTS_VALUE {
+                (*pkt.0).pts
+            } else {
+                (*pkt.0).dts
+            };
+            let ts_us = ff::av_rescale_q(ts, itb, micros);
+            let keep = match (map.get(idx).copied().flatten(), base_us) {
+                (None, _) => false,
+                // Start at the first video keyframe after the seek.
+                (Some(_), None) => {
+                    if is_video && (*pkt.0).flags & ff::AV_PKT_FLAG_KEY != 0 {
+                        base_us = Some(ts_us);
+                        true
+                    } else {
+                        false
+                    }
+                }
+                (Some(_), Some(b)) => ts_us >= b && ts_us <= end_us,
+            };
+            if is_video && base_us.is_some() && ts_us > end_us {
+                video_done = true;
+            }
+            if keep && let (Some(o), Some(b)) = (map[idx], base_us) {
+                let offset = ff::av_rescale_q(b, micros, itb);
+                if (*pkt.0).pts != ff::AV_NOPTS_VALUE {
+                    (*pkt.0).pts -= offset;
+                }
+                if (*pkt.0).dts != ff::AV_NOPTS_VALUE {
+                    (*pkt.0).dts -= offset;
+                }
+                if is_video {
+                    last_video_us =
+                        last_video_us.max(ts_us + ff::av_rescale_q((*pkt.0).duration, itb, micros));
+                }
+                ff::av_packet_rescale_ts(pkt.0, itb, otb);
+                (*pkt.0).stream_index = o;
+                (*pkt.0).pos = -1;
+                check(
+                    "writing the trimmed clip",
+                    ff::av_interleaved_write_frame(out.0, pkt.0),
+                )?;
+                packets += 1;
+            } else {
+                ff::av_packet_unref(pkt.0);
+            }
+            // Audio is interleaved slightly behind video; stop once both are past the end.
+            if video_done && ts_us > end_us + 500_000 {
+                break;
+            }
+        }
+    }
+    let Some(base) = base_us else {
+        return Err(MediaError::Unsupported(
+            "no keyframe found in the selected range".into(),
+        ));
+    };
+    // SAFETY: header was written.
+    unsafe { check("finalising the trimmed clip", ff::av_write_trailer(out.0))? };
+    Ok(TrimStats {
+        start_us: base,
+        duration_us: (last_video_us - base).max(0),
+        packets,
+    })
 }
 
 struct OutputCtx(*mut ff::AVFormatContext);

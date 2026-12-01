@@ -16,6 +16,7 @@ pub mod mux;
 pub mod packet;
 pub mod probe;
 pub mod remux;
+pub mod thumb;
 
 pub use error::{MediaError, Result};
 
