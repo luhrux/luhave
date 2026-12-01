@@ -1,0 +1,23 @@
+[package]
+name = "luhave-core"
+description = "Shared types and platform-neutral utilities for Luhave"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+directories = "6.0.0"
+thiserror = "2.0.21"
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.101.0", features = ["Win32_Storage_FileSystem", "Win32_Foundation"] }
+
+[target."cfg(unix)".dependencies]
+libc = "0.2.191"
+
+[dev-dependencies]
+tempfile = "3.27.0"

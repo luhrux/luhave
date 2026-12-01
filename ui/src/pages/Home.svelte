@@ -1,0 +1,135 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { api, errorMessage, type LibraryStats, type StorageInfo } from "../lib/api";
+  import { app } from "../lib/state.svelte";
+  import { formatBytes, formatMbps, formatSeconds } from "../lib/format";
+  import PageHeader from "../lib/PageHeader.svelte";
+  import Icon from "../lib/Icon.svelte";
+
+  let storage = $state<StorageInfo | null>(null);
+  let stats = $state<LibraryStats | null>(null);
+  let error = $state<string | null>(null);
+
+  const clipsDir = $derived(app.settings?.storage.clips_dir ?? app.boot?.paths.default_clips_dir ?? "");
+  const replayProfile = $derived(app.settings?.profiles.find((p) => p.id === app.settings?.replay.profile_id));
+  const recordProfile = $derived(app.settings?.profiles.find((p) => p.id === app.settings?.recording.profile_id));
+
+  onMount(async () => {
+    try {
+      [storage, stats] = await Promise.all([api.storageInfo(clipsDir), api.libraryStats()]);
+    } catch (e) {
+      error = errorMessage(e);
+    }
+  });
+
+  function bitrateLabel(p: typeof replayProfile): string {
+    if (!p) return "—";
+    const rc = p.video.rate_control;
+    switch (rc.mode) {
+      case "cbr":
+        return `CBR ${formatMbps(rc.bitrate_kbps)}`;
+      case "vbr":
+        return `VBR ${formatMbps(rc.target_kbps)}`;
+      case "cqp":
+        return `CQP ${rc.qp}`;
+      case "cq":
+        return `CQ ${rc.quality}`;
+      case "crf":
+        return `CRF ${rc.crf}`;
+    }
+  }
+</script>
+
+<PageHeader title="Home" subtitle="Status at a glance" />
+
+<div class="grid">
+  <section class="card status">
+    <div class="row between">
+      <h2>Capture</h2>
+      <span class="badge"><span class="dot off"></span>Engine not built yet</span>
+    </div>
+    <p class="muted">
+      The capture and encoding engine arrives in Phase 3, and instant replay in Phase 4. Until then
+      Luhave does not record anything. Your profiles and settings are saved and will be used once it lands.
+    </p>
+    <table class="plain">
+      <tbody>
+        <tr><td class="muted">Instant replay</td><td>{app.settings?.replay.enabled ? `On · last ${formatSeconds(app.settings.replay.duration_secs)}` : "Off"}</td></tr>
+        <tr><td class="muted">Replay profile</td><td>{replayProfile?.name ?? "—"} <span class="faint">· {bitrateLabel(replayProfile)}</span></td></tr>
+        <tr><td class="muted">Recording profile</td><td>{recordProfile?.name ?? "—"} <span class="faint">· {bitrateLabel(recordProfile)}</span></td></tr>
+        <tr><td class="muted">Active encoder</td><td class="faint">Detected in Phase 3</td></tr>
+        <tr><td class="muted">Current game</td><td class="faint">Detection arrives in Phase 7</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <div class="row"><Icon name="drive" /><h2>Storage</h2></div>
+    {#if error}
+      <p class="field-error">{error}</p>
+    {:else if storage}
+      <p class="big">{storage.available_bytes != null ? formatBytes(storage.available_bytes) : "—"} <span class="muted">free</span></p>
+      {#if storage.available_bytes != null && storage.total_bytes}
+        <div class="meter"><div style="width: {100 - (storage.available_bytes / storage.total_bytes) * 100}%"></div></div>
+      {/if}
+      <p class="faint mono selectable path">{storage.path}</p>
+    {:else}
+      <p class="faint">Checking…</p>
+    {/if}
+  </section>
+
+  <section class="card">
+    <div class="row"><Icon name="clips" /><h2>Library</h2></div>
+    {#if stats}
+      <p class="big">{stats.clip_count} <span class="muted">clips</span></p>
+      <p class="muted">{formatBytes(stats.total_bytes)} total</p>
+      <button class="btn" onclick={() => (app.page = "clips")}>Open clips</button>
+    {:else if !error}
+      <p class="faint">Loading…</p>
+    {/if}
+  </section>
+</div>
+
+<style>
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: var(--space-4);
+  }
+  .status {
+    grid-column: 1 / -1;
+  }
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+  .between {
+    justify-content: space-between;
+  }
+  .big {
+    font-size: 26px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .big span {
+    font-size: var(--fs-m);
+    font-weight: normal;
+  }
+  .meter {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--surface-3);
+    overflow: hidden;
+  }
+  .meter div {
+    height: 100%;
+    background: var(--accent);
+  }
+  .path {
+    word-break: break-all;
+  }
+  .card .btn {
+    align-self: flex-start;
+  }
+</style>

@@ -1,0 +1,167 @@
+// Release builds are GUI apps on Windows: no console window.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod commands;
+mod logging;
+mod state;
+
+use luhave_core::AppPaths;
+use luhave_settings::{Settings, Theme};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Manager, RunEvent, WebviewWindowBuilder};
+
+use crate::state::AppState;
+
+const MAIN_WINDOW: &str = "main";
+
+fn main() {
+    if let Err(e) = run() {
+        // Logging may not be up yet; report to stderr and, on Windows release builds,
+        // there is no console, so also try the log file directory via tracing.
+        tracing::error!(error = %e, "fatal startup error");
+        eprintln!("Luhave failed to start: {e}");
+        std::process::exit(1);
+    }
+}
+
+fn run() -> Result<(), String> {
+    let paths = AppPaths::resolve().map_err(|e| e.to_string())?;
+    paths.ensure_internal_dirs().map_err(|e| e.to_string())?;
+    let _log_guard = logging::init(&paths.log_dir)?;
+    tracing::info!(version = luhave_core::APP_VERSION, data_dir = %paths.data_dir.display(), "starting Luhave");
+
+    let loaded = luhave_settings::load(&paths.settings_file()).map_err(|e| e.to_string())?;
+    for w in &loaded.warnings {
+        tracing::warn!(warning = %w, "settings load");
+    }
+    let library = luhave_library::Library::open(&paths.database_file()).map_err(|e| {
+        tracing::error!(error = %e, "cannot open library database");
+        e.to_string()
+    });
+    let start_minimized = loaded.settings.general.start_minimized;
+    let state = AppState::new(paths, loaded.settings, loaded.warnings, library);
+
+    let app = tauri::Builder::default()
+        // Must be registered first: a second launch focuses the existing instance.
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            show_main_window(app);
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .manage(state)
+        .invoke_handler(tauri::generate_handler![
+            commands::bootstrap,
+            commands::save_settings,
+            commands::storage_info,
+            commands::library_stats,
+            commands::list_clips,
+            commands::size_estimates,
+            commands::open_folder,
+        ])
+        .setup(move |app| {
+            build_tray(app.handle())?;
+            if !start_minimized {
+                show_main_window(app.handle());
+            }
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .map_err(|e| format!("failed to initialise the UI runtime: {e}"))?;
+
+    app.run(|app, event| match event {
+        RunEvent::ExitRequested {
+            code: None, api, ..
+        } => {
+            // The last window was closed (not an explicit Quit). The window and its
+            // WebView are already destroyed, freeing their memory; keep the process
+            // alive in the tray if the user wants that.
+            let keep = app.state::<AppState>().settings().general.close_to_tray;
+            if keep {
+                api.prevent_exit();
+                tracing::info!("main window closed; running in tray");
+            }
+        }
+        RunEvent::Exit => tracing::info!("exiting"),
+        _ => {}
+    });
+    Ok(())
+}
+
+/// Show the main window, creating it (and its WebView) if it does not exist.
+fn show_main_window(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        return;
+    }
+    let Some(config) = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == MAIN_WINDOW)
+        .cloned()
+    else {
+        tracing::error!("main window config missing");
+        return;
+    };
+    // Created hidden; the UI's `bootstrap` command shows it once rendered.
+    match WebviewWindowBuilder::from_config(app, &config).and_then(|b| b.build()) {
+        Ok(w) => {
+            let settings = app.state::<AppState>().settings().clone();
+            set_theme(&w, &settings);
+        }
+        Err(e) => tracing::error!(error = %e, "could not create main window"),
+    }
+}
+
+/// Native title bar / window chrome follows the app theme.
+pub fn apply_window_theme(app: &AppHandle, settings: &Settings) {
+    if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
+        set_theme(&w, settings);
+    }
+}
+
+fn set_theme(w: &tauri::WebviewWindow, settings: &Settings) {
+    let theme = match settings.appearance.theme {
+        Theme::Dark => Some(tauri::Theme::Dark),
+        Theme::Light => Some(tauri::Theme::Light),
+        Theme::System => None,
+    };
+    if let Err(e) = w.set_theme(theme) {
+        tracing::debug!(error = %e, "set_theme failed");
+    }
+}
+
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Open Luhave", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Luhave", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &quit])?;
+
+    let mut tray = TrayIconBuilder::with_id("luhave-tray")
+        .tooltip("Luhave")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "open" => show_main_window(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main_window(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
+}

@@ -1,0 +1,240 @@
+<script lang="ts">
+  import { open } from "@tauri-apps/plugin-dialog";
+  import { api, errorMessage, type Hotkeys, type Settings } from "../lib/api";
+  import { app } from "../lib/state.svelte";
+  import PageHeader from "../lib/PageHeader.svelte";
+  import HotkeyInput from "../lib/HotkeyInput.svelte";
+  import NotYet from "../lib/NotYet.svelte";
+
+  const s = $derived(app.settings as Settings);
+  const paths = $derived(app.boot?.paths);
+  let actionError = $state<string | null>(null);
+
+  const ACCENTS = ["#4f8cff", "#7c5cff", "#22c3a6", "#3ecf5b", "#f0b341", "#ff7a45", "#ff4d6d", "#e8eaed"];
+
+  const HOTKEY_LABELS: { key: keyof Hotkeys; label: string }[] = [
+    { key: "save_replay", label: "Save instant replay" },
+    { key: "toggle_recording", label: "Start / stop recording" },
+    { key: "pause_recording", label: "Pause / resume recording" },
+    { key: "take_screenshot", label: "Take screenshot" },
+    { key: "toggle_mic_mute", label: "Mute / unmute microphone" },
+    { key: "open_app", label: "Open Luhave" },
+    { key: "toggle_overlay", label: "Toggle recording overlay" },
+  ];
+  const DEFAULT_HOTKEYS: Hotkeys = {
+    save_replay: "Alt+F10",
+    toggle_recording: "Alt+F9",
+    pause_recording: "Alt+Shift+F9",
+    take_screenshot: "Alt+F11",
+    toggle_mic_mute: "Alt+F7",
+    open_app: "Alt+F6",
+    toggle_overlay: null,
+  };
+
+  const save = () => app.scheduleSave();
+
+  async function pickFolder(which: "clips_dir" | "screenshots_dir") {
+    try {
+      const dir = await open({ directory: true, multiple: false, defaultPath: s.storage[which] ?? undefined });
+      if (typeof dir === "string") {
+        s.storage[which] = dir;
+        save();
+      }
+    } catch (e) {
+      actionError = errorMessage(e);
+    }
+  }
+
+  async function openFolder(kind: "logs" | "data" | "clips" | "screenshots") {
+    try {
+      await api.openFolder(kind);
+      actionError = null;
+    } catch (e) {
+      actionError = errorMessage(e);
+    }
+  }
+</script>
+
+<PageHeader title="Settings" />
+
+<div class="stack">
+  {#if actionError}<p class="field-error">{actionError}</p>{/if}
+
+  <section class="card">
+    <h2>Appearance</h2>
+    <div class="setting">
+      <div class="label"><span>Theme</span></div>
+      <div class="segmented">
+        {#each [["dark", "Dark"], ["light", "Light"], ["system", "System"]] as [v, l] (v)}
+          <button class:active={s.appearance.theme === v} onclick={() => ((s.appearance.theme = v as Settings["appearance"]["theme"]), save())}>{l}</button>
+        {/each}
+      </div>
+    </div>
+    <div class="setting">
+      <div class="label"><span>Accent colour</span></div>
+      <div class="row">
+        {#each ACCENTS as c (c)}
+          <button
+            class="swatch"
+            class:active={s.appearance.accent.toLowerCase() === c}
+            style="background: {c}"
+            aria-label="Accent {c}"
+            onclick={() => ((s.appearance.accent = c), save())}
+          ></button>
+        {/each}
+        <input type="color" class="picker" bind:value={s.appearance.accent} oninput={save} aria-label="Custom accent colour" />
+      </div>
+    </div>
+    <div class="setting">
+      <div class="label"><span>Density</span><span class="hint">Compact fits more on screen.</span></div>
+      <div class="segmented">
+        {#each [["comfortable", "Comfortable"], ["compact", "Compact"]] as [v, l] (v)}
+          <button class:active={s.appearance.density === v} onclick={() => ((s.appearance.density = v as Settings["appearance"]["density"]), save())}>{l}</button>
+        {/each}
+      </div>
+    </div>
+    <div class="setting">
+      <div class="label"><span>Sidebar</span></div>
+      <div class="segmented">
+        {#each [["expanded", "Icons and labels"], ["collapsed", "Icons only"]] as [v, l] (v)}
+          <button class:active={s.appearance.sidebar === v} onclick={() => ((s.appearance.sidebar = v as Settings["appearance"]["sidebar"]), save())}>{l}</button>
+        {/each}
+      </div>
+    </div>
+    <div class="setting">
+      <div class="label"><span>Clip thumbnail size</span></div>
+      <div class="segmented">
+        {#each [["small", "Small"], ["medium", "Medium"], ["large", "Large"]] as [v, l] (v)}
+          <button class:active={s.appearance.clip_grid_size === v} onclick={() => ((s.appearance.clip_grid_size = v as Settings["appearance"]["clip_grid_size"]), save())}>{l}</button>
+        {/each}
+      </div>
+    </div>
+    <div class="setting">
+      <div class="label"><span>Reduce motion</span><span class="hint">Turns off interface animations.</span></div>
+      <input type="checkbox" class="switch" bind:checked={s.appearance.reduce_motion} onchange={save} />
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Storage</h2>
+    {#each [["clips_dir", "Clips and recordings", paths?.default_clips_dir, "clips"], ["screenshots_dir", "Screenshots", paths?.default_screenshots_dir, "screenshots"]] as const as [key, label, def, kind] (key)}
+      <div class="setting">
+        <div class="label">
+          <span>{label}</span>
+          <span class="hint mono selectable">{s.storage[key] ?? def}{s.storage[key] ? "" : " (default)"}</span>
+        </div>
+        <div class="row">
+          <button class="btn" onclick={() => openFolder(kind)}>Open</button>
+          <button class="btn" onclick={() => pickFolder(key)}>Change…</button>
+          {#if s.storage[key]}<button class="btn" onclick={() => ((s.storage[key] = null), save())}>Use default</button>{/if}
+        </div>
+      </div>
+    {/each}
+  </section>
+
+  <section class="card">
+    <h2>Hotkeys</h2>
+    <NotYet phase={6} what="Shortcuts are saved and checked for conflicts with each other now. System-wide registration, which also works while a game has focus, arrives in Phase 6." />
+    {#each HOTKEY_LABELS as h (h.key)}
+      <div class="setting">
+        <div class="label">
+          <span>{h.label}</span>
+          {#if app.issueFor(`hotkeys.${h.key}`)}<span class="field-error">{app.issueFor(`hotkeys.${h.key}`)}</span>{/if}
+        </div>
+        <HotkeyInput value={s.hotkeys[h.key]} invalid={!!app.issueFor(`hotkeys.${h.key}`)} onchange={(v) => ((s.hotkeys[h.key] = v), save())} />
+      </div>
+    {/each}
+    <div class="row" style="justify-content: flex-end; margin-top: var(--space-2)">
+      <button class="btn" onclick={() => ((s.hotkeys = { ...DEFAULT_HOTKEYS }), save())}>Reset to defaults</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Screenshots</h2>
+    <div class="setting">
+      <div class="label"><span>Format</span><span class="hint">PNG is lossless; JPEG files are much smaller.</span></div>
+      <div class="segmented">
+        <button class:active={s.screenshots.format === "png"} onclick={() => ((s.screenshots.format = "png"), save())}>PNG</button>
+        <button class:active={s.screenshots.format === "jpeg"} onclick={() => ((s.screenshots.format = "jpeg"), save())}>JPEG</button>
+      </div>
+    </div>
+    {#if s.screenshots.format === "jpeg"}
+      <div class="setting">
+        <div class="label"><span>JPEG quality</span></div>
+        <div class="row">
+          <input type="range" min="1" max="100" bind:value={s.screenshots.jpeg_quality} oninput={save} />
+          <span class="mono">{s.screenshots.jpeg_quality}</span>
+        </div>
+      </div>
+    {/if}
+    <div class="setting">
+      <div class="label"><span>Show a notification after each screenshot</span></div>
+      <input type="checkbox" class="switch" bind:checked={s.screenshots.notify} onchange={save} />
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>General</h2>
+    <div class="setting">
+      <div class="label"><span>Keep running in the tray when the window is closed</span><span class="hint">Closing the window frees its memory; recording continues in the background.</span></div>
+      <input type="checkbox" class="switch" bind:checked={s.general.close_to_tray} onchange={save} />
+    </div>
+    <div class="setting">
+      <div class="label"><span>Start minimized to tray</span></div>
+      <input type="checkbox" class="switch" bind:checked={s.general.start_minimized} onchange={save} />
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>About</h2>
+    <table class="plain selectable">
+      <tbody>
+        <tr><td class="muted">Version</td><td>{app.boot?.version}</td></tr>
+        <tr><td class="muted">System</td><td>{app.boot?.os}</td></tr>
+        <tr><td class="muted">Data folder</td><td class="mono">{paths?.data_dir}{paths?.portable ? " (portable)" : ""}</td></tr>
+        <tr><td class="muted">Settings folder</td><td class="mono">{paths?.config_dir}</td></tr>
+      </tbody>
+    </table>
+    <div class="row" style="margin-top: var(--space-3)">
+      <button class="btn" onclick={() => openFolder("logs")}>Open logs folder</button>
+      <button class="btn" onclick={() => openFolder("data")}>Open data folder</button>
+    </div>
+  </section>
+</div>
+
+<style>
+  .stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    max-width: 860px;
+  }
+  .card h2 {
+    margin-bottom: var(--space-2);
+  }
+  .swatch {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    padding: 0;
+    outline: 1px solid var(--border);
+  }
+  .swatch.active {
+    border-color: var(--bg);
+    outline: 2px solid var(--text);
+  }
+  .picker {
+    width: 30px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-s);
+    background: none;
+    cursor: pointer;
+  }
+  .hint {
+    word-break: break-all;
+  }
+</style>

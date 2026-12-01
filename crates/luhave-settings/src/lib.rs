@@ -1,0 +1,806 @@
+//! Persistent user settings for Luhave.
+//!
+//! Stored as TOML. Every section uses `#[serde(default)]` so files written by older
+//! versions (missing fields) still load; unknown fields are ignored. Saves are atomic
+//! (write to a temp file, then rename) so a crash never leaves a half-written file.
+
+pub mod hotkey;
+pub mod profile;
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+pub use hotkey::{Hotkey, HotkeyParseError};
+pub use profile::*;
+
+/// Current settings schema version.
+pub const SETTINGS_VERSION: u32 = 1;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub version: u32,
+    pub general: General,
+    pub appearance: Appearance,
+    pub storage: Storage,
+    pub replay: Replay,
+    pub recording: Recording,
+    pub screenshots: Screenshots,
+    pub audio: AudioSources,
+    pub hotkeys: Hotkeys,
+    pub profiles: Vec<RecordingProfile>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        let profiles = default_profiles();
+        Self {
+            version: SETTINGS_VERSION,
+            general: General::default(),
+            appearance: Appearance::default(),
+            storage: Storage::default(),
+            replay: Replay {
+                profile_id: profiles[0].id.clone(),
+                ..Replay::default()
+            },
+            recording: Recording {
+                profile_id: profiles[1].id.clone(),
+            },
+            screenshots: Screenshots::default(),
+            audio: AudioSources::default(),
+            hotkeys: Hotkeys::default(),
+            profiles,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct General {
+    /// Whether the first-launch wizard has been completed.
+    pub first_run_complete: bool,
+    /// Start with only the tray icon (no window).
+    pub start_minimized: bool,
+    /// Keep running in the tray when the main window is closed.
+    pub close_to_tray: bool,
+}
+
+impl Default for General {
+    fn default() -> Self {
+        Self {
+            first_run_complete: false,
+            start_minimized: false,
+            close_to_tray: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Theme {
+    Dark,
+    Light,
+    System,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Density {
+    Comfortable,
+    Compact,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SidebarMode {
+    /// Icons and labels.
+    Expanded,
+    /// Icons only.
+    Collapsed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GridSize {
+    Small,
+    Medium,
+    Large,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Appearance {
+    pub theme: Theme,
+    /// Accent colour as `#rrggbb`.
+    pub accent: String,
+    pub density: Density,
+    pub sidebar: SidebarMode,
+    pub clip_grid_size: GridSize,
+    /// Disable non-essential animations.
+    pub reduce_motion: bool,
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Self {
+            theme: Theme::Dark,
+            accent: "#4f8cff".to_owned(),
+            density: Density::Comfortable,
+            sidebar: SidebarMode::Expanded,
+            clip_grid_size: GridSize::Medium,
+            reduce_motion: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Storage {
+    /// Clips/recordings directory. `None` = OS default (`Videos/Luhave`).
+    pub clips_dir: Option<PathBuf>,
+    /// Screenshots directory. `None` = OS default (`Pictures/Luhave`).
+    pub screenshots_dir: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Replay {
+    pub enabled: bool,
+    /// Seconds saved when the replay hotkey is pressed.
+    pub duration_secs: u32,
+    /// Hard memory cap for the in-RAM replay buffer.
+    pub max_memory_mb: u32,
+    pub profile_id: String,
+}
+
+impl Default for Replay {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            duration_secs: 30,
+            max_memory_mb: 1024,
+            profile_id: String::new(),
+        }
+    }
+}
+
+/// Allowed replay duration range (seconds).
+pub const REPLAY_DURATION_RANGE: std::ops::RangeInclusive<u32> = 5..=1800;
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Recording {
+    pub profile_id: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImageFormat {
+    Png,
+    Jpeg,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Screenshots {
+    pub format: ImageFormat,
+    /// 1–100, used for JPEG only.
+    pub jpeg_quality: u8,
+    pub notify: bool,
+}
+
+impl Default for Screenshots {
+    fn default() -> Self {
+        Self {
+            format: ImageFormat::Png,
+            jpeg_quality: 90,
+            notify: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AudioSource {
+    pub enabled: bool,
+    /// Linear gain, 0.0–2.0 (1.0 = unchanged).
+    pub volume: f32,
+    /// Device id (`None` = system default). Ignored for game audio.
+    pub device_id: Option<String>,
+}
+
+impl Default for AudioSource {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            volume: 1.0,
+            device_id: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AudioSources {
+    /// Audio of the detected game process only.
+    pub game: AudioSource,
+    /// Everything else the system plays (used when game audio isolation is unavailable).
+    pub system: AudioSource,
+    pub microphone: AudioSource,
+    /// Write game / mic as separate tracks in addition to the mixed track.
+    pub separate_tracks: bool,
+}
+
+impl Default for AudioSources {
+    fn default() -> Self {
+        Self {
+            game: AudioSource::default(),
+            system: AudioSource {
+                enabled: false,
+                ..AudioSource::default()
+            },
+            microphone: AudioSource {
+                enabled: false,
+                ..AudioSource::default()
+            },
+            separate_tracks: true,
+        }
+    }
+}
+
+/// Hotkey bindings. `None` = unbound.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Hotkeys {
+    pub save_replay: Option<String>,
+    pub toggle_recording: Option<String>,
+    pub pause_recording: Option<String>,
+    pub take_screenshot: Option<String>,
+    pub toggle_mic_mute: Option<String>,
+    pub open_app: Option<String>,
+    pub toggle_overlay: Option<String>,
+}
+
+impl Default for Hotkeys {
+    fn default() -> Self {
+        Self {
+            save_replay: Some("Alt+F10".into()),
+            toggle_recording: Some("Alt+F9".into()),
+            pause_recording: Some("Alt+Shift+F9".into()),
+            take_screenshot: Some("Alt+F11".into()),
+            toggle_mic_mute: Some("Alt+F7".into()),
+            open_app: Some("Alt+F6".into()),
+            toggle_overlay: None,
+        }
+    }
+}
+
+impl Hotkeys {
+    /// `(action name, binding)` pairs.
+    pub fn entries(&self) -> [(&'static str, Option<&str>); 7] {
+        [
+            ("save_replay", self.save_replay.as_deref()),
+            ("toggle_recording", self.toggle_recording.as_deref()),
+            ("pause_recording", self.pause_recording.as_deref()),
+            ("take_screenshot", self.take_screenshot.as_deref()),
+            ("toggle_mic_mute", self.toggle_mic_mute.as_deref()),
+            ("open_app", self.open_app.as_deref()),
+            ("toggle_overlay", self.toggle_overlay.as_deref()),
+        ]
+    }
+
+    /// Human-readable name of an action from [`Hotkeys::entries`].
+    pub fn label(action: &str) -> &'static str {
+        match action {
+            "save_replay" => "Save instant replay",
+            "toggle_recording" => "Start / stop recording",
+            "pause_recording" => "Pause / resume recording",
+            "take_screenshot" => "Take screenshot",
+            "toggle_mic_mute" => "Mute / unmute microphone",
+            "open_app" => "Open Luhave",
+            "toggle_overlay" => "Toggle recording overlay",
+            _ => "another action",
+        }
+    }
+}
+
+/// One validation problem, addressed by a dotted field path for the UI.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ValidationIssue {
+    pub field: String,
+    pub message: String,
+}
+
+fn issue(field: impl Into<String>, message: impl Into<String>) -> ValidationIssue {
+    ValidationIssue {
+        field: field.into(),
+        message: message.into(),
+    }
+}
+
+fn is_hex_color(s: &str) -> bool {
+    s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
+fn validate_profile(p: &RecordingProfile, at: &str, out: &mut Vec<ValidationIssue>) {
+    if p.id.trim().is_empty() {
+        out.push(issue(format!("{at}.id"), "Profile id must not be empty"));
+    }
+    if p.name.trim().is_empty() {
+        out.push(issue(
+            format!("{at}.name"),
+            "Profile name must not be empty",
+        ));
+    }
+    let v = &p.video;
+    if !(1..=1000).contains(&v.fps) {
+        out.push(issue(
+            format!("{at}.video.fps"),
+            "Frame rate must be between 1 and 1000",
+        ));
+    }
+    if let Resolution::Fixed { width, height } = v.resolution
+        && (width < 16
+            || height < 16
+            || width > 16_384
+            || height > 16_384
+            || width % 2 != 0
+            || height % 2 != 0)
+    {
+        out.push(issue(
+            format!("{at}.video.resolution"),
+            "Resolution must be even and between 16 and 16384 pixels per side",
+        ));
+    }
+    if !(100..=60_000).contains(&v.keyframe_interval_ms) {
+        out.push(issue(
+            format!("{at}.video.keyframe_interval_ms"),
+            "Keyframe interval must be 0.1–60 s",
+        ));
+    }
+    let rc = format!("{at}.video.rate_control");
+    match v.rate_control {
+        RateControl::Cbr { bitrate_kbps: 0 } => {
+            out.push(issue(rc, "Bitrate must be greater than 0"));
+        }
+        RateControl::Vbr {
+            target_kbps,
+            max_kbps,
+            min_kbps,
+        } => {
+            if target_kbps == 0 {
+                out.push(issue(rc.clone(), "Target bitrate must be greater than 0"));
+            }
+            if max_kbps < target_kbps {
+                out.push(issue(
+                    rc.clone(),
+                    "Maximum bitrate must be at least the target bitrate",
+                ));
+            }
+            if min_kbps.is_some_and(|m| m > target_kbps) {
+                out.push(issue(
+                    rc,
+                    "Minimum bitrate must not exceed the target bitrate",
+                ));
+            }
+        }
+        // Range checks for quantizer/quality values are codec-dependent (H.264/HEVC 0–51,
+        // AV1 0–255); the encoder probe validates them against the real encoder.
+        RateControl::Cq {
+            max_kbps: Some(0), ..
+        } => out.push(issue(rc, "Bitrate cap must be greater than 0")),
+        _ => {}
+    }
+    if p.audio.bitrate_kbps == 0 || p.audio.bitrate_kbps > 1536 {
+        out.push(issue(
+            format!("{at}.audio.bitrate_kbps"),
+            "Audio bitrate must be 1–1536 kbps",
+        ));
+    }
+    if ![44_100, 48_000].contains(&p.audio.sample_rate) {
+        out.push(issue(
+            format!("{at}.audio.sample_rate"),
+            "Sample rate must be 44100 or 48000 Hz",
+        ));
+    }
+}
+
+impl Settings {
+    /// Check every value. Returns all problems at once so the UI can highlight each field.
+    pub fn validate(&self) -> Result<(), Vec<ValidationIssue>> {
+        let mut out = Vec::new();
+        if !is_hex_color(&self.appearance.accent) {
+            out.push(issue("appearance.accent", "Accent colour must be #rrggbb"));
+        }
+        if !REPLAY_DURATION_RANGE.contains(&self.replay.duration_secs) {
+            out.push(issue(
+                "replay.duration_secs",
+                format!(
+                    "Replay length must be {}–{} seconds",
+                    REPLAY_DURATION_RANGE.start(),
+                    REPLAY_DURATION_RANGE.end()
+                ),
+            ));
+        }
+        if self.replay.max_memory_mb < 64 {
+            out.push(issue(
+                "replay.max_memory_mb",
+                "Replay memory cap must be at least 64 MB",
+            ));
+        }
+        if !(1..=100).contains(&self.screenshots.jpeg_quality) {
+            out.push(issue(
+                "screenshots.jpeg_quality",
+                "JPEG quality must be 1–100",
+            ));
+        }
+        for (name, src) in [
+            ("game", &self.audio.game),
+            ("system", &self.audio.system),
+            ("microphone", &self.audio.microphone),
+        ] {
+            if !(0.0..=2.0).contains(&src.volume) || src.volume.is_nan() {
+                out.push(issue(
+                    format!("audio.{name}.volume"),
+                    "Volume must be 0–200 %",
+                ));
+            }
+        }
+
+        // Profiles: non-empty, unique ids, referenced ids exist.
+        if self.profiles.is_empty() {
+            out.push(issue(
+                "profiles",
+                "At least one recording profile is required",
+            ));
+        }
+        let mut seen = HashMap::new();
+        for (i, p) in self.profiles.iter().enumerate() {
+            validate_profile(p, &format!("profiles.{i}"), &mut out);
+            if seen.insert(p.id.as_str(), i).is_some() {
+                out.push(issue(
+                    format!("profiles.{i}.id"),
+                    format!("Duplicate profile id `{}`", p.id),
+                ));
+            }
+        }
+        for (field, id) in [
+            ("replay.profile_id", &self.replay.profile_id),
+            ("recording.profile_id", &self.recording.profile_id),
+        ] {
+            if !seen.contains_key(id.as_str()) {
+                out.push(issue(field, format!("Profile `{id}` does not exist")));
+            }
+        }
+
+        // Hotkeys: parseable and conflict-free.
+        let mut bound: HashMap<Hotkey, &str> = HashMap::new();
+        for (action, binding) in self.hotkeys.entries() {
+            let Some(binding) = binding else { continue };
+            match binding.parse::<Hotkey>() {
+                Ok(h) => {
+                    if let Some(other) = bound.insert(h.clone(), action) {
+                        out.push(issue(
+                            format!("hotkeys.{action}"),
+                            format!(
+                                "{h} is already used by \u{201c}{}\u{201d}",
+                                Hotkeys::label(other)
+                            ),
+                        ));
+                    }
+                }
+                Err(e) => out.push(issue(format!("hotkeys.{action}"), e.to_string())),
+            }
+        }
+
+        if out.is_empty() { Ok(()) } else { Err(out) }
+    }
+
+    pub fn profile(&self, id: &str) -> Option<&RecordingProfile> {
+        self.profiles.iter().find(|p| p.id == id)
+    }
+
+    /// Generate an id not used by any existing profile, derived from `name`.
+    pub fn unique_profile_id(&self, name: &str) -> String {
+        let mut base: String = name
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() {
+                    c.to_ascii_lowercase()
+                } else {
+                    '-'
+                }
+            })
+            .collect::<String>()
+            .split('-')
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join("-");
+        if base.is_empty() {
+            base = "profile".into();
+        }
+        if self.profile(&base).is_none() {
+            return base;
+        }
+        (2u32..)
+            .map(|n| format!("{base}-{n}"))
+            .find(|id| self.profile(id).is_none())
+            .unwrap_or(base)
+    }
+
+    /// Serialize one profile for export.
+    pub fn export_profile(profile: &RecordingProfile) -> Result<String, SettingsError> {
+        #[derive(Serialize)]
+        struct Export<'a> {
+            luhave_profile_version: u32,
+            profile: &'a RecordingProfile,
+        }
+        Ok(toml::to_string_pretty(&Export {
+            luhave_profile_version: SETTINGS_VERSION,
+            profile,
+        })?)
+    }
+
+    /// Parse an exported profile and add it, assigning a fresh id if the id is taken.
+    /// Returns the id under which it was stored.
+    pub fn import_profile(&mut self, text: &str) -> Result<String, SettingsError> {
+        #[derive(Deserialize)]
+        struct Import {
+            profile: RecordingProfile,
+        }
+        let Import { mut profile } = toml::from_str(text)?;
+        let mut probe = Vec::new();
+        validate_profile(&profile, "profile", &mut probe);
+        if !probe.is_empty() {
+            return Err(SettingsError::Invalid(probe));
+        }
+        if self.profile(&profile.id).is_some() {
+            profile.id = self.unique_profile_id(&profile.name);
+        }
+        let id = profile.id.clone();
+        self.profiles.push(profile);
+        Ok(id)
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum SettingsError {
+    #[error("I/O error on {path}: {source}")]
+    Io {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("settings file is not valid TOML: {0}")]
+    Parse(#[from] toml::de::Error),
+    #[error("could not serialize settings: {0}")]
+    Serialize(#[from] toml::ser::Error),
+    #[error("invalid settings: {}", .0.iter().map(|i| format!("{}: {}", i.field, i.message)).collect::<Vec<_>>().join("; "))]
+    Invalid(Vec<ValidationIssue>),
+}
+
+/// Result of loading settings from disk.
+#[derive(Debug)]
+pub struct LoadOutcome {
+    pub settings: Settings,
+    /// Problems found and how they were handled; shown to the user, never hidden.
+    pub warnings: Vec<String>,
+}
+
+/// Load settings from `path`.
+///
+/// - Missing file → defaults (first launch).
+/// - Unparseable file → the file is preserved as `settings.toml.corrupt-<unix time>`
+///   and defaults are used; a warning explains what happened.
+/// - Parsed but invalid values → loaded as-is, with a warning listing each issue; the
+///   UI asks the user to fix them. Nothing is silently rewritten.
+pub fn load(path: &Path) -> Result<LoadOutcome, SettingsError> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(LoadOutcome {
+                settings: Settings::default(),
+                warnings: Vec::new(),
+            });
+        }
+        Err(source) => {
+            return Err(SettingsError::Io {
+                path: path.to_owned(),
+                source,
+            });
+        }
+    };
+    match toml::from_str::<Settings>(&text) {
+        Ok(mut settings) => {
+            let mut warnings = Vec::new();
+            if settings.version > SETTINGS_VERSION {
+                warnings.push(format!(
+                    "Settings were written by a newer version of Luhave (schema {}); unknown options are ignored.",
+                    settings.version
+                ));
+            }
+            settings.version = SETTINGS_VERSION;
+            if let Err(issues) = settings.validate() {
+                for i in issues {
+                    warnings.push(format!("{}: {}", i.field, i.message));
+                }
+            }
+            Ok(LoadOutcome { settings, warnings })
+        }
+        Err(parse_err) => {
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let backup = path.with_extension(format!("toml.corrupt-{stamp}"));
+            std::fs::rename(path, &backup).map_err(|source| SettingsError::Io {
+                path: path.to_owned(),
+                source,
+            })?;
+            tracing::warn!(error = %parse_err, backup = %backup.display(), "settings file unreadable; using defaults");
+            Ok(LoadOutcome {
+                settings: Settings::default(),
+                warnings: vec![format!(
+                    "Your settings file could not be read ({parse_err}). Defaults were loaded; the old file was kept as {}.",
+                    backup.display()
+                )],
+            })
+        }
+    }
+}
+
+/// Validate and atomically write settings to `path`.
+pub fn save(path: &Path, settings: &Settings) -> Result<(), SettingsError> {
+    settings.validate().map_err(SettingsError::Invalid)?;
+    let text = toml::to_string_pretty(settings)?;
+    let io = |source| SettingsError::Io {
+        path: path.to_owned(),
+        source,
+    };
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(io)?;
+    }
+    let tmp = path.with_extension("toml.tmp");
+    {
+        use std::io::Write;
+        let mut f = std::fs::File::create(&tmp).map_err(io)?;
+        f.write_all(text.as_bytes()).map_err(io)?;
+        f.sync_all().map_err(io)?;
+    }
+    // std::fs::rename replaces the destination atomically on both Windows and Unix.
+    std::fs::rename(&tmp, path).map_err(io)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_are_valid() {
+        Settings::default().validate().unwrap();
+    }
+
+    #[test]
+    fn roundtrip_through_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cfg").join("settings.toml");
+        let mut s = Settings::default();
+        s.appearance.accent = "#ff0055".into();
+        s.replay.duration_secs = 120;
+        save(&path, &s).unwrap();
+        let loaded = load(&path).unwrap();
+        assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+        assert_eq!(loaded.settings, s);
+    }
+
+    #[test]
+    fn missing_file_gives_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = load(&dir.path().join("nope.toml")).unwrap();
+        assert_eq!(out.settings, Settings::default());
+    }
+
+    #[test]
+    fn partial_file_fills_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.toml");
+        std::fs::write(&path, "[appearance]\ntheme = \"light\"\n").unwrap();
+        let out = load(&path).unwrap();
+        assert_eq!(out.settings.appearance.theme, Theme::Light);
+        assert_eq!(out.settings.replay.duration_secs, 30);
+        assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    }
+
+    #[test]
+    fn corrupt_file_is_preserved_and_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.toml");
+        std::fs::write(&path, "this is = = not toml").unwrap();
+        let out = load(&path).unwrap();
+        assert_eq!(out.settings, Settings::default());
+        assert_eq!(out.warnings.len(), 1);
+        assert!(!path.exists());
+        let backups: Vec<_> = std::fs::read_dir(dir.path()).unwrap().collect();
+        assert_eq!(backups.len(), 1);
+    }
+
+    #[test]
+    fn invalid_values_are_reported_not_rewritten() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.toml");
+        std::fs::write(&path, "[replay]\nduration_secs = 1\n").unwrap();
+        let out = load(&path).unwrap();
+        assert_eq!(out.settings.replay.duration_secs, 1);
+        assert!(
+            out.warnings
+                .iter()
+                .any(|w| w.starts_with("replay.duration_secs"))
+        );
+        // Saving invalid settings is refused.
+        assert!(matches!(
+            save(&path, &out.settings),
+            Err(SettingsError::Invalid(_))
+        ));
+    }
+
+    #[test]
+    fn hotkey_conflicts_detected() {
+        let mut s = Settings::default();
+        s.hotkeys.take_screenshot = Some("alt+f10".into());
+        let issues = s.validate().unwrap_err();
+        assert!(
+            issues.iter().any(|i| i.field == "hotkeys.take_screenshot"
+                && i.message.contains("Save instant replay"))
+        );
+    }
+
+    #[test]
+    fn vbr_bounds_checked() {
+        let mut s = Settings::default();
+        s.profiles[0].video.rate_control = RateControl::Vbr {
+            target_kbps: 10_000,
+            max_kbps: 5_000,
+            min_kbps: None,
+        };
+        let issues = s.validate().unwrap_err();
+        assert!(
+            issues
+                .iter()
+                .any(|i| i.field == "profiles.0.video.rate_control")
+        );
+    }
+
+    #[test]
+    fn dangling_profile_reference() {
+        let mut s = Settings::default();
+        s.replay.profile_id = "gone".into();
+        assert!(
+            s.validate()
+                .unwrap_err()
+                .iter()
+                .any(|i| i.field == "replay.profile_id")
+        );
+    }
+
+    #[test]
+    fn profile_export_import() {
+        let mut s = Settings::default();
+        let text = Settings::export_profile(&s.profiles[0]).unwrap();
+        let id = s.import_profile(&text).unwrap();
+        assert_ne!(id, s.profiles[0].id, "colliding id must be renamed");
+        assert_eq!(s.profiles.len(), default_profiles().len() + 1);
+        s.validate().unwrap();
+        assert!(s.import_profile("garbage").is_err());
+    }
+
+    #[test]
+    fn unique_ids() {
+        let s = Settings::default();
+        assert_eq!(s.unique_profile_id("My Profile!"), "my-profile");
+        assert_eq!(s.unique_profile_id("4K High Quality"), "4k-high-quality");
+        assert_eq!(s.unique_profile_id("??"), "profile");
+    }
+}

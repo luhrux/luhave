@@ -1,0 +1,189 @@
+// Typed wrappers around the Rust IPC commands. Types mirror the serde shapes in
+// crates/luhave-settings and crates/luhave-library (snake_case on both sides).
+import { invoke } from "@tauri-apps/api/core";
+
+export type Theme = "dark" | "light" | "system";
+export type Density = "comfortable" | "compact";
+export type SidebarMode = "expanded" | "collapsed";
+export type GridSize = "small" | "medium" | "large";
+export type VideoCodec = "h264" | "hevc" | "av1";
+export type EncoderChoice = "auto" | "nvenc" | "amf" | "qsv" | "vaapi" | "software";
+export type QualityPreset = "low" | "balanced" | "high" | "very_high" | "near_lossless";
+
+export type Resolution = { kind: "native" } | { kind: "fixed"; width: number; height: number };
+
+export type RateControl =
+  | { mode: "cbr"; bitrate_kbps: number }
+  | { mode: "vbr"; target_kbps: number; max_kbps: number; min_kbps?: number }
+  | { mode: "cqp"; qp: number }
+  | { mode: "cq"; quality: number; max_kbps?: number }
+  | { mode: "crf"; crf: number };
+
+export interface AdvancedVideo {
+  preset: string | null;
+  tune: string | null;
+  b_frames: number | null;
+  lookahead_frames: number | null;
+  spatial_aq: boolean | null;
+  temporal_aq: boolean | null;
+  psy_tuning: boolean | null;
+  multipass: string | null;
+  profile: string | null;
+  level: string | null;
+}
+
+export interface RecordingProfile {
+  id: string;
+  name: string;
+  video: {
+    codec: VideoCodec;
+    encoder: EncoderChoice;
+    resolution: Resolution;
+    fps: number;
+    rate_control: RateControl;
+    keyframe_interval_ms: number;
+    advanced: AdvancedVideo;
+  };
+  audio: { codec: "aac" | "opus"; bitrate_kbps: number; sample_rate: number };
+}
+
+export interface AudioSource {
+  enabled: boolean;
+  volume: number;
+  device_id: string | null;
+}
+
+export interface Hotkeys {
+  save_replay: string | null;
+  toggle_recording: string | null;
+  pause_recording: string | null;
+  take_screenshot: string | null;
+  toggle_mic_mute: string | null;
+  open_app: string | null;
+  toggle_overlay: string | null;
+}
+
+export interface Settings {
+  version: number;
+  general: { first_run_complete: boolean; start_minimized: boolean; close_to_tray: boolean };
+  appearance: {
+    theme: Theme;
+    accent: string;
+    density: Density;
+    sidebar: SidebarMode;
+    clip_grid_size: GridSize;
+    reduce_motion: boolean;
+  };
+  storage: { clips_dir: string | null; screenshots_dir: string | null };
+  replay: { enabled: boolean; duration_secs: number; max_memory_mb: number; profile_id: string };
+  recording: { profile_id: string };
+  screenshots: { format: "png" | "jpeg"; jpeg_quality: number; notify: boolean };
+  audio: { game: AudioSource; system: AudioSource; microphone: AudioSource; separate_tracks: boolean };
+  hotkeys: Hotkeys;
+  profiles: RecordingProfile[];
+}
+
+export interface ValidationIssue {
+  field: string;
+  message: string;
+}
+
+/** Error shape returned by every command. */
+export interface CommandError {
+  message: string;
+  issues: ValidationIssue[];
+}
+
+export interface AppPathsInfo {
+  config_dir: string;
+  data_dir: string;
+  log_dir: string;
+  default_clips_dir: string;
+  default_screenshots_dir: string;
+  portable: boolean;
+}
+
+export interface Bootstrap {
+  settings: Settings;
+  warnings: string[];
+  paths: AppPathsInfo;
+  version: string;
+  os: string;
+}
+
+export interface StorageInfo {
+  path: string;
+  available_bytes: number | null;
+  total_bytes: number | null;
+}
+
+export type SizeEstimate = { kind: "approx"; bytes: number } | { kind: "at_most"; bytes: number } | { kind: "unknown" };
+
+export interface DurationEstimate {
+  seconds: number;
+  estimate: SizeEstimate;
+}
+
+export type ClipKind = "replay" | "recording" | "export";
+export type ClipSort = "newest" | "oldest" | "largest" | "longest" | "title";
+
+export interface Clip {
+  id: number;
+  path: string;
+  title: string;
+  kind: ClipKind;
+  game_id: number | null;
+  game_name: string | null;
+  created_at_ms: number;
+  duration_ms: number;
+  width: number | null;
+  height: number | null;
+  fps: number | null;
+  video_codec: string | null;
+  encoder: string | null;
+  audio_tracks: number;
+  size_bytes: number;
+  favorite: boolean;
+  thumbnail_path: string | null;
+}
+
+export interface ClipQuery {
+  search: string | null;
+  game_id: number | null;
+  kind: ClipKind | null;
+  favorites_only: boolean;
+  sort: ClipSort;
+  limit: number;
+  offset: number;
+}
+
+export interface ClipPage {
+  items: Clip[];
+  total: number;
+}
+
+export interface LibraryStats {
+  clip_count: number;
+  total_bytes: number;
+}
+
+export function isCommandError(e: unknown): e is CommandError {
+  return typeof e === "object" && e !== null && "message" in e && "issues" in e;
+}
+
+export function errorMessage(e: unknown): string {
+  if (isCommandError(e)) return e.message;
+  if (e instanceof Error) return e.message;
+  return String(e);
+}
+
+export const api = {
+  bootstrap: () => invoke<Bootstrap>("bootstrap"),
+  saveSettings: (settings: Settings) => invoke<Settings>("save_settings", { settings }),
+  storageInfo: (path: string) => invoke<StorageInfo>("storage_info", { path }),
+  libraryStats: () => invoke<LibraryStats>("library_stats"),
+  listClips: (query: ClipQuery) => invoke<ClipPage>("list_clips", { query }),
+  sizeEstimates: (profile: RecordingProfile, audioTracks: number) =>
+    invoke<DurationEstimate[]>("size_estimates", { profile, audioTracks }),
+  openFolder: (kind: "logs" | "data" | "clips" | "screenshots") => invoke<void>("open_folder", { kind }),
+};

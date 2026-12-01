@@ -1,0 +1,240 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { app, type Page } from "./lib/state.svelte";
+  import Icon, { type IconName } from "./lib/Icon.svelte";
+  import Home from "./pages/Home.svelte";
+  import Clips from "./pages/Clips.svelte";
+  import Screenshots from "./pages/Screenshots.svelte";
+  import Recording from "./pages/Recording.svelte";
+  import Games from "./pages/Games.svelte";
+  import SettingsPage from "./pages/Settings.svelte";
+
+  const nav: { id: Page; label: string; icon: IconName }[] = [
+    { id: "home", label: "Home", icon: "home" },
+    { id: "clips", label: "Clips", icon: "clips" },
+    { id: "screenshots", label: "Screenshots", icon: "screenshots" },
+    { id: "recording", label: "Recording", icon: "recording" },
+    { id: "games", label: "Game Profiles", icon: "games" },
+    { id: "settings", label: "Settings", icon: "settings" },
+  ];
+
+  let systemDark = $state(true);
+  let dismissedWarnings = $state(false);
+
+  onMount(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    systemDark = mq.matches;
+    const onChange = (e: MediaQueryListEvent) => (systemDark = e.matches);
+    mq.addEventListener("change", onChange);
+    void app.init();
+    return () => mq.removeEventListener("change", onChange);
+  });
+
+  // Apply appearance settings to <html>.
+  $effect(() => {
+    const a = app.settings?.appearance;
+    if (!a) return;
+    const root = document.documentElement;
+    root.dataset.theme = a.theme === "system" ? (systemDark ? "dark" : "light") : a.theme;
+    root.dataset.density = a.density;
+    root.dataset.reduceMotion = String(a.reduce_motion);
+    if (/^#[0-9a-fA-F]{6}$/.test(a.accent)) {
+      root.style.setProperty("--accent", a.accent);
+      root.style.setProperty("--accent-contrast", contrastText(a.accent));
+    }
+  });
+
+  function contrastText(hex: string): string {
+    const n = parseInt(hex.slice(1), 16);
+    const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    // Relative luminance (sRGB approximation).
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 150 ? "#111" : "#fff";
+  }
+
+  let collapsed = $derived(app.settings?.appearance.sidebar === "collapsed");
+
+  function toggleSidebar() {
+    if (!app.settings) return;
+    app.settings.appearance.sidebar = collapsed ? "expanded" : "collapsed";
+    app.scheduleSave();
+  }
+</script>
+
+{#if app.loadError}
+  <div class="center">
+    <div class="card" style="max-width: 520px">
+      <h2>Luhave could not start</h2>
+      <p class="muted selectable" style="margin-top: 8px">{app.loadError}</p>
+    </div>
+  </div>
+{:else if !app.settings}
+  <div class="center faint">Loading…</div>
+{:else}
+  <div class="shell" class:collapsed>
+    <nav class="sidebar">
+      <div class="brand">
+        <span class="logo" aria-hidden="true"></span>
+        {#if !collapsed}<span class="name">Luhave</span>{/if}
+      </div>
+      <ul>
+        {#each nav as item (item.id)}
+          <li>
+            <button
+              class="nav-item"
+              class:active={app.page === item.id}
+              onclick={() => (app.page = item.id)}
+              title={collapsed ? item.label : undefined}
+            >
+              <Icon name={item.icon} />
+              {#if !collapsed}<span>{item.label}</span>{/if}
+            </button>
+          </li>
+        {/each}
+      </ul>
+      <div class="sidebar-foot">
+        {#if !collapsed}
+          <span class="save-state faint" class:error={app.saveStatus === "error"}>
+            {#if app.saveStatus === "saving"}Saving…{:else if app.saveStatus === "error"}Not saved{:else if app.saveStatus === "saved"}Saved{/if}
+          </span>
+        {/if}
+        <button class="nav-item icon-only" onclick={toggleSidebar} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
+          <Icon name={collapsed ? "expand" : "collapse"} />
+        </button>
+      </div>
+    </nav>
+
+    <main class="content">
+      {#if app.boot && app.boot.warnings.length > 0 && !dismissedWarnings}
+        <div class="notice warn" style="margin-bottom: var(--space-4)">
+          <Icon name="info" />
+          <div style="flex: 1">
+            <strong>Settings need attention</strong>
+            <ul class="warnings selectable">
+              {#each app.boot.warnings as w (w)}<li>{w}</li>{/each}
+            </ul>
+          </div>
+          <button class="btn" onclick={() => (dismissedWarnings = true)}>Dismiss</button>
+        </div>
+      {/if}
+
+      {#if app.page === "home"}<Home />
+      {:else if app.page === "clips"}<Clips />
+      {:else if app.page === "screenshots"}<Screenshots />
+      {:else if app.page === "recording"}<Recording />
+      {:else if app.page === "games"}<Games />
+      {:else}<SettingsPage />{/if}
+    </main>
+  </div>
+{/if}
+
+<style>
+  .center {
+    height: 100%;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+  }
+  .shell {
+    display: grid;
+    grid-template-columns: 220px 1fr;
+    height: 100%;
+    transition: grid-template-columns var(--t-med);
+  }
+  .shell.collapsed {
+    grid-template-columns: 60px 1fr;
+  }
+  .sidebar {
+    background: var(--bg-sidebar);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-3) var(--space-2);
+    min-width: 0;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 40px;
+    padding: 0 10px;
+    margin-bottom: var(--space-3);
+  }
+  .logo {
+    width: 22px;
+    height: 22px;
+    flex: none;
+    border-radius: 6px;
+    background: var(--accent);
+    -webkit-mask: url("/logo.svg") center / contain no-repeat;
+    mask: url("/logo.svg") center / contain no-repeat;
+  }
+  .name {
+    font-weight: 650;
+    font-size: 15px;
+    letter-spacing: -0.01em;
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .nav-item {
+    width: 100%;
+    height: calc(var(--control-h) + 2px);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 11px;
+    border: 0;
+    border-radius: var(--radius-s);
+    background: transparent;
+    color: var(--text-2);
+    cursor: pointer;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    transition: background var(--t-fast), color var(--t-fast);
+  }
+  .nav-item:hover {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+  .nav-item.active {
+    background: var(--surface-3);
+    color: var(--text);
+    box-shadow: inset 2px 0 0 var(--accent);
+  }
+  .nav-item.icon-only {
+    width: auto;
+  }
+  .sidebar-foot {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-left: 11px;
+  }
+  .collapsed .sidebar-foot {
+    padding-left: 0;
+    justify-content: center;
+  }
+  .save-state {
+    font-size: var(--fs-s);
+  }
+  .save-state.error {
+    color: var(--danger);
+  }
+  .content {
+    overflow-y: auto;
+    padding: var(--space-5) var(--space-6);
+    min-width: 0;
+  }
+  .warnings {
+    margin: 4px 0 0;
+    padding-left: 18px;
+  }
+</style>

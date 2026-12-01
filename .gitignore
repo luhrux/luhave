@@ -1,0 +1,7 @@
+/target/
+/ui/node_modules/
+/ui/dist/
+/third_party/ffmpeg/
+*.log
+.DS_Store
+/app/gen/

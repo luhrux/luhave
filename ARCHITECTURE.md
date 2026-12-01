@@ -1,0 +1,360 @@
+# Luhave — Architecture
+
+Status: **Phase 2 (foundation) complete.** Settings, library, app shell and UI exist and are tested.
+No capture/encoding code yet (Phase 3). Last updated: 2026-12-01.
+
+Crates that exist today: `app` (binary `luhave`), `crates/luhave-core`, `crates/luhave-settings`,
+`crates/luhave-library`, `crates/luhave-media` (FFmpeg bindings, first slice).
+
+FFmpeg in development: `scripts/fetch-ffmpeg.ps1` puts the SDK in `third_party/ffmpeg/sdk`.
+`.cargo/config.toml` points `FFMPEG_DIR` there, using a relative path with the same folder name
+on every OS. On Windows, a cargo runner (`scripts/run-with-ffmpeg.cmd`) puts the DLLs on PATH
+for tests, `cargo run` and `tauri dev`. Packaged builds will ship the DLLs next to the exe. The others in §3 are created when their phase starts. Empty
+placeholder crates are deliberately avoided.
+
+Measured (debug build, Windows 11): with the main window open, the Luhave process tree is 8 processes
+and 261 MB private memory, almost all WebView2. After closing to tray it is 2 processes and 13 MB.
+That confirms the "destroy the WebView on close" design.
+
+This document records the technical decisions, the reasoning behind them, and the
+component layout. It is the source of truth; update it whenever a decision changes.
+
+---
+
+## 1. Development environment findings (2026-12-01)
+
+| Item | Found | Notes |
+|---|---|---|
+| OS | Windows 11 Home, build 26300 | Primary dev + test platform |
+| CPU | AMD Ryzen 9 5900X, 12C | |
+| RAM | 32 GB | |
+| GPU | NVIDIA GeForce RTX 3060 12 GB, driver 621.40 | Only GPU available for testing |
+| Rust / rustup / cargo | 1.100.1 stable MSVC (installed after Phase 1) | Dev only. Project MSRV 1.94 |
+| MSVC Build Tools + Windows SDK | VS 2022 Build Tools, SDK 10.0.26100 | Linker, bundled SQLite |
+| LLVM / libclang | installed at `C:\Program Files\LLVM` (not on PATH) | `bindgen` for FFmpeg (Phase 3) |
+| Node.js | 26.14 | Builds the UI bundle (dev only) |
+| Git | 2.56 | |
+| FFmpeg | 9.1 static CLI (Gyan, GPL build) | Useful for **testing only**: it is a GPL static exe, has no headers/import libs and must not be redistributed with the app |
+| WebView2 runtime | 158.x | Present (Windows 11 ships it) |
+| WSL | Ubuntu 24.04 (WSL2) | Usable for Linux **build** and unit tests; not a real Linux desktop for capture testing |
+
+### Encoder probe on this machine (opened real encoder sessions, 1080p60)
+
+| Encoder | Result |
+|---|---|
+| `h264_nvenc` | ✅ works |
+| `hevc_nvenc` | ✅ works |
+| `av1_nvenc` | ❌ fails — RTX 30-series (Ampere) has no AV1 encode block (needs RTX 40+) |
+| `h264_amf` / `h264_qsv` | ❌ no AMD/Intel hardware present |
+
+**Consequence:** encoder detection must *open a real session* for every candidate.
+Whether FFmpeg was compiled with an encoder does not tell you whether the hardware
+supports it. AMD AMF and Intel QSV paths can be built but **cannot be verified on this
+machine**; they will be marked *unverified* until tested on such hardware.
+
+---
+
+## 2. Major technical decisions
+
+### 2.1 UI framework: **Tauri 2** (Svelte 5 + TypeScript, Vite build)
+
+Options evaluated:
+
+| | Tauri 2 | Slint | Iced |
+|---|---|---|---|
+| Rendering cost | System webview (WebView2 / WebKitGTK), ~80–150 MB RAM while a window is open | Very light, native GPU renderer | Light, wgpu renderer |
+| Video playback in clip library | `<video>` element with hardware decode for free (H.264, plus HEVC where the OS codec exists) | Must write an FFmpeg-decode → texture player: seeking, A/V sync, audio output | Same as Slint (iced_video_player depends on GStreamer) |
+| Customization (themes, accent, density, layouts) | Trivial with CSS variables | Good, but layouts are compiled | Possible, verbose |
+| Packaging | Built-in NSIS/MSI/AppImage/deb/rpm bundler | Manual | Manual |
+| Global hotkeys, tray, single-instance, autostart | Official plugins | Third-party crates | Third-party crates |
+
+**Decision: Tauri 2.** The clip library's video player, trimming timeline and deep
+visual customization are where a native-Rust UI would cost months. Tauri's packaging
+pipeline also covers most of the distribution requirements directly.
+
+How the costs of Tauri are kept under control:
+- **The UI is never on the capture path.** Capture, encode, the replay buffer and
+  muxing run on dedicated Rust threads inside the same process. The webview gets
+  read-only status snapshots over IPC events (≤ 4 Hz) and sends commands. A frozen or
+  crashed webview cannot stall recording.
+- **Window destroyed on close-to-tray.** When the user closes the main window, the
+  WebView is destroyed (not hidden), returning its memory and GPU compositor cost
+  while the engine keeps recording from the tray. It is recreated on demand.
+- **Svelte 5** compiles to small vanilla JS, with no virtual DOM. It has no heavy component
+  library, uses system fonts plus one bundled variable font, and avoids blur and backdrop filters.
+- The in-game **overlay / notifications** use a small separate always-on-top window that
+  is created only when needed, or OS toasts. There is never an injected overlay.
+
+Known Tauri limitations, which are documented and handled:
+- Linux WebKitGTK plays `<video>` through GStreamer. H.264 playback needs `gst-libav`
+  (or `gst-plugins-bad` `openh264dec`). The Flatpak runtime and AppImage must
+  ship these, with a fallback described in §3.8.
+- HEVC/AV1 `<video>` playback on Windows depends on OS codec extensions. Fallback:
+  generate an H.264 **preview proxy** on demand with the user's own GPU encoder.
+
+### 2.2 Multimedia: **FFmpeg libraries (libav\*) in-process**, native capture APIs
+
+- **Capture** uses native OS APIs, called directly from Rust:
+  - Windows: **Windows Graphics Capture (WGC)** for window, game and display capture,
+    with **DXGI Desktop Duplication** as the fallback for display capture (older
+    builds, or when WGC is unavailable). Frames stay on the GPU as `ID3D11Texture2D`.
+  - Linux Wayland: **xdg-desktop-portal ScreenCast + PipeWire**, preferring DMA-BUF
+    for zero-copy and falling back to SHM.
+  - Linux X11: **XComposite/XShm** (window) and **XShm/XDamage** (display).
+- **Encoding / muxing / trimming / thumbnails** use FFmpeg's libavcodec/libavformat,
+  through `ffmpeg-sys-next` raw bindings wrapped in a small safe layer of our own.
+  One API reaches NVENC, AMF, QSV (oneVPL), VAAPI and software encoders. Exact
+  encoder parameters (rc mode, bitrate, maxrate, GOP, B-frames, lookahead, AQ,
+  profile, level) are set through AVOptions and read back for verification.
+- **Zero-copy GPU path (Windows):** WGC texture → D3D11 Video Processor (scale +
+  BGRA→NV12/P010 on the GPU) → `AV_PIX_FMT_D3D11` hw frame → NVENC/AMF/QSV.
+  No CPU readback in the hot path.
+- **Zero-copy GPU path (Linux):** DMA-BUF → VAAPI surface (AMD/Intel) or CUDA import
+  (NVIDIA) where the driver allows it. Otherwise one SHM copy plus `hwupload`.
+
+Why not the alternatives:
+- **GStreamer:** capable, but heavier to bundle on Windows (hundreds of plugin DLLs),
+  and its encoder property surfaces differ per element. That makes "verify the exact
+  parameters the encoder received" harder. FFmpeg exposes one consistent options
+  system.
+- **FFmpeg CLI as a sidecar** (`ddagrab`/`gfxcapture` → `h264_nvenc`): fastest to a
+  first video file. But the CLI has no WASAPI loopback or per-process audio, no
+  in-memory encoded-packet replay buffer, and only coarse-grained error handling.
+  Rejected for the engine. The CLI remains a test oracle (`ffprobe` in integration tests).
+- **Media Foundation:** one Windows API for all vendors' hardware MFTs, but it exposes
+  little rate-control detail and is Windows-only.
+- **Talking to NVENC/AMF/oneVPL SDKs directly:** three to four separate encoder
+  backends to maintain. libavcodec already wraps them correctly.
+
+### 2.3 Instant replay: **in-memory encoded-packet ring buffer**
+
+Options evaluated: rolling segment files on disk, a raw-frame circular buffer, and an
+encoded-packet buffer.
+
+**Decision: encoded-packet ring in RAM**, the same proven approach OBS uses.
+
+- Encoder output packets (video and every audio track) are stored as
+  `Arc<EncodedPacket>` in a time-indexed `VecDeque`, bounded by **both** duration and a
+  hard byte cap. Old packets are evicted from the front **only at video keyframe
+  boundaries**, so the oldest retained data always starts on a keyframe.
+- **Saving a replay:** take a snapshot under a short lock. That copies `Arc` pointers,
+  not data, and takes microseconds. Choose the last video keyframe at or before
+  `now − duration`. Then hand the snapshot to a saver thread, which muxes it to
+  MP4 by **stream copy, with no re-encoding**. Capture continues untouched, and
+  several saves can run at once, each with its own snapshot.
+- **Clip start alignment:** the clip starts at the nearest keyframe *before* the
+  requested time, so it is always decodable from frame 0. With a 1 s keyframe interval
+  (the replay default), a 30 s request yields a 30–31 s clip. The edit list in the MP4
+  trims the leading audio to match video.
+- **Memory cost:** 120 s at 50 Mbps ≈ 750 MB. The UI shows this live. If the cap is
+  exceeded, the buffer shortens. It never fails silently, and the UI reports the
+  effective duration. An optional disk-backed mode (2 s fragmented-MP4 segments in
+  a temp directory) is planned for very long buffers. It is deliberately not the default.
+- **Crash safety:** the replay buffer is volatile by design. Manual recordings are
+  written as **fragmented MP4** while recording, so a crash leaves a playable file.
+  They are finalized to regular MP4 with `faststart` on stop.
+
+### 2.4 Shared pipeline: no duplicate capture
+
+```
+            ┌──────────── Capture source (WGC / DXGI / PipeWire / X11) ────────────┐
+            │  GPU texture + QPC/monotonic timestamp                               │
+            └───────────────────────────────┬──────────────────────────────────────┘
+                                            │ bounded(3) — drop-oldest, counted
+                                   GPU scale + color convert
+                                            │
+                     ┌──────────────────────┴──────────────────────┐
+                     │ Encoder A (replay profile)                  │ Encoder B (record profile)
+                     │                                             │ ONLY if settings differ
+                     ▼                                             ▼
+         packet fan-out ──► Replay ring (RAM)          packet fan-out ──► Recorder mux thread ──► disk
+                        └─► Recorder (if same profile)
+
+Audio sources (game/process loopback, system loopback, mic) — one thread each
+   → float32 48 kHz → per-track volume → AAC/Opus encoder per track → same fan-out
+```
+
+- One capture session feeds everything. If the replay and manual-recording profiles
+  are encoder-identical, **one encoder** feeds both sinks. Otherwise the pipeline
+  splits after GPU conversion into two hardware encoder sessions. That costs
+  encoder ASIC time, not game GPU time.
+- Every inter-thread queue is **bounded**. Video frames drop rather than block
+  capture. Drops are counted and shown in the UI. Packets to the recorder and ring
+  never drop; if disk stalls, the recorder reports an error instead.
+- Disk I/O happens only on mux/saver threads, never on capture or encode threads.
+
+### 2.5 Timestamps and A/V sync
+
+- **Single clock:** QPC on Windows, `CLOCK_MONOTONIC` on Linux.
+  - WGC frames carry `SystemRelativeTime`, which is QPC-based.
+  - WASAPI `GetBuffer` returns a QPC position for each packet.
+  - PipeWire buffers carry monotonic timestamps (`spa_meta_header`).
+- All streams are rebased to the pipeline start time and expressed in a 1/1e7 time base.
+  Audio is timestamped by sample count anchored to the first QPC, with drift
+  correction (±0.1 % resampling) when device clock and QPC diverge. Silence is
+  inserted on device gaps, for example when a loopback device produces no packets
+  during silence, which is a known WASAPI behavior.
+- Variable frame rate input (the game renders < target fps) is preserved with real
+  timestamps. Output is CFR by default (duplicate/drop to the target fps) for
+  editor compatibility, with VFR as an advanced option.
+- Tests: synthetic sources (flash frame + beep at known times) → encode → mux →
+  `ffprobe`/decode to assert A/V offset < 1 frame.
+
+### 2.6 Audio
+
+- **Windows (WASAPI):**
+  - *System audio:* loopback on the default render endpoint.
+  - *Game audio as its own track:* **process loopback**
+    (`AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK`, Windows 10 2004+), targeting
+    the detected game's process tree. No injection is involved.
+  - *Microphone:* shared-mode capture, with device selection.
+- **Linux:** PipeWire (`pipewire` crate) for sink monitor, per-application stream
+  node (game track) and mic. PulseAudio fallback (`libpulse-binding`) where
+  PipeWire is absent.
+- Tracks: default MP4 layout is track 1 = mix (for players), track 2 = game,
+  track 3 = mic, track 4+ = extra devices. Users can turn off separate tracks.
+- Mic mute is applied in the engine (zeroed samples, so the track stays continuous),
+  not by muting the OS device.
+
+### 2.7 Game detection (anti-cheat safe)
+
+- **No injection, no hooks into game processes, no memory reads.** Only OS-level
+  process metadata is read.
+- Windows: `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` makes detection event-driven,
+  with no polling. On each foreground change, the hook resolves the PID and reads the
+  exe path via `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` +
+  `QueryFullProcessImageNameW`. That is the minimal access right, and anti-cheat
+  drivers permit it.
+- Exit detection: wait on the process handle (`SYNCHRONIZE` right), with no polling.
+- Linux: X11 `_NET_ACTIVE_WINDOW` property-change events. On Wayland there is no
+  portable foreground API, so a `/proc` scan runs every 5 s, which is cheap.
+- Matching: bundled game database (exe name → title), Steam/Epic library paths
+  (`steamapps/common/*`), user-added games, user exclusions, plus a heuristic
+  (fullscreen or borderless window on a monitor). Every match is shown as
+  "Detected: X" and can be overridden.
+
+### 2.8 Global hotkeys
+
+- Windows: `RegisterHotKey` on a dedicated message-loop thread. It works while games
+  have focus, including raw-input games. Conflict detection: registration failure
+  means another app owns the hotkey, which is reported to the user.
+- Linux X11: `XGrabKey`. Linux Wayland: **xdg-desktop-portal GlobalShortcuts**
+  (KDE Plasma 6, GNOME 48+, Hyprland). Where the portal is missing, the UI says so
+  and suggests binding a desktop-environment shortcut to `luhave --save-replay` (IPC
+  through the single-instance socket).
+
+### 2.9 Storage
+
+- **SQLite** via `rusqlite` (bundled SQLite). Clips, screenshots, games, profiles and
+  thumbnail cache index are stored there, with WAL mode and versioned migrations.
+- Settings live in a **TOML** file (human-readable, easy to export) at:
+  - Windows: `%APPDATA%\Luhave\`
+  - Linux: `$XDG_CONFIG_HOME/luhave/`
+- Writes are atomic: write to a temp file, then rename.
+- Library list queries are paginated and indexed (game, date, favorite, name FTS5),
+  so thousands of clips never load at once. Thumbnails are generated on a background
+  worker pool (decode the first keyframe, scale, then WebP/JPEG) and cached on disk.
+
+### 2.10 Licensing and redistribution (must hold for every release)
+
+- Ship an **LGPL build of FFmpeg as shared libraries** (DLL/.so), dynamically linked
+  and user-replaceable, with source offer and attribution. The pinned BtbN build is
+  configured with `--enable-version3`, so it is **LGPL-3.0-or-later**. That is compatible
+  with MIT/Apache app code when FFmpeg ships as separate, replaceable shared libraries.
+  `luhave-media` has a test that fails if the loaded FFmpeg is not LGPL or contains x264/x265.
+- Pinned build: BtbN `n9.1-7-gb19b76de55` win64 lgpl-shared, verified by SHA-256 in
+  `scripts/fetch-ffmpeg.ps1`. BtbN deletes old autobuilds, so the archive must be mirrored
+  under our control before the first release.
+- The OpenH264 inside this build is compiled from source. Cisco's patent license covers only
+  Cisco's own prebuilt binary, so the software H.264 fallback must switch to Cisco's binary,
+  downloaded on first use, before public release. This is tracked in TODO.md. That build includes NVENC (nv-codec-headers,
+  MIT), AMF (MIT headers), oneVPL/QSV (MIT), VAAPI (system), SVT-AV1 (BSD), and
+  Opus/AAC (native FFmpeg encoders).
+- **x264/x265 are GPL.** Bundling them would make the whole distributed app GPL.
+  The default software H.264 fallback is therefore **OpenH264** (BSD), and AV1
+  uses SVT-AV1.
+  - **Decided 2026-12-01: Luhave is dual-licensed MIT OR Apache-2.0.** x264/x265
+    are therefore never bundled or linked, and every redistributed dependency must be
+    compatible with permissive licensing (LGPL only via dynamic linking).
+- Patents: hardware H.264/HEVC encoding is licensed through the GPU vendor driver.
+  OpenH264's patent coverage applies only to Cisco's prebuilt binary, so the
+  software H.264 fallback follows Cisco's binary-distribution terms. This must be
+  reviewed before the first public release.
+- WebView2: Evergreen runtime. The installer embeds the bootstrapper for Windows 10
+  machines that lack it.
+
+---
+
+## 3. Component layout (Cargo workspace)
+
+```
+Luhave/
+├── Cargo.toml                    workspace
+├── crates/
+│   ├── luhave-core/              shared types, error types, clock, ids, config schema
+│   ├── luhave-media/             safe libav wrapper: encoder probe, encoder, muxer,
+│   │                             remux/trim, thumbnail, metadata read-back
+│   ├── luhave-capture/           CaptureSource trait
+│   │   ├── src/windows/          WGC, DXGI duplication, D3D11 video processor
+│   │   └── src/linux/            portal+PipeWire, X11
+│   ├── luhave-audio/             AudioSource trait; wasapi/, pipewire/, pulse/
+│   ├── luhave-engine/            pipeline orchestration, replay ring, recorder,
+│   │                             screenshots, A/V clock, fan-out, health/metrics
+│   ├── luhave-games/             foreground tracking, game DB, profiles
+│   ├── luhave-hotkeys/           RegisterHotKey / XGrabKey / portal GlobalShortcuts
+│   ├── luhave-library/           SQLite schema+migrations, clips, thumbnails, search
+│   └── luhave-settings/          TOML settings, profiles import/export, presets
+├── app/                          Tauri 2 shell (src-tauri): IPC commands, tray,
+│                                 window lifecycle, first-launch wizard backend
+├── ui/                           Svelte 5 + TS frontend
+├── packaging/                    NSIS/WiX config, AppImage, Flatpak manifest, .desktop
+├── scripts/                      dev setup, FFmpeg fetch, packaging, benchmarks
+├── third_party/ffmpeg/           pinned LGPL shared FFmpeg (headers, libs, DLLs) — not committed
+└── tests/                        cross-crate integration tests, media fixtures
+```
+
+Rules:
+- The engine is UI-agnostic. `luhave-engine` exposes `Engine::start(config) ->
+  EngineHandle` (commands in, status/events out). It can be driven headless.
+  That is used for integration tests and the `luhave-bench` CLI.
+- Platform code lives only under `capture/`, `audio/`, `hotkeys/`, `games/`
+  `windows`/`linux` modules, behind traits. Shared logic never uses `cfg(target_os)`.
+- Errors: `thiserror` enums per crate; `anyhow` only at the app boundary.
+  No `unwrap()`/`expect()` in production paths.
+- Logging: `tracing` + rolling file appender (daily, 7 days kept) in the app data
+  directory, plus a Settings → "Export diagnostics" bundle.
+- Threads: capture and encode run on dedicated OS threads with elevated priority
+  (`AvSetMmThreadCharacteristics("Capture")` on Windows). Tokio is used only for
+  IPC, library I/O and saver jobs.
+
+## 4. Performance budget and measurement
+
+Targets, to be **measured, not assumed** (Phase 10):
+- Game FPS impact of continuous replay at 1080p60 NVENC: avg FPS within ~2–3 %, with
+  1 % lows reported separately.
+- Engine CPU < 2 % of one 12-core system at 1080p60 with hardware encode.
+- Engine RAM: base < 120 MB plus the replay ring (shown in the UI). UI window closed:
+  WebView memory released.
+- Zero CPU readbacks of video frames in the hardware-encode path.
+
+Tooling: the `luhave-bench` headless CLI reports per-stage latency histograms,
+dropped frames, encoder queue depth, CPU/RAM, and GPU encoder utilization (NVML
+where available). PresentMon captures game-side frame times for A/B runs with and
+without Luhave.
+
+## 5. Known platform limitations (honest list)
+
+- **True exclusive-fullscreen** D3D9/legacy games may not be capturable without
+  hook injection, which Luhave refuses to do for anti-cheat safety. Modern
+  flip-model and borderless games are captured via WGC. For the rest, the UI
+  recommends borderless mode.
+- **WGC yellow border:** removable on Windows 11 (borderless capture access). It
+  is shown on Windows 10.
+- **Wayland:** the user must approve the screen-share portal dialog once. Restore
+  tokens are used to remember the choice where the portal supports it. Global
+  hotkeys depend on GlobalShortcuts portal support in the desktop environment.
+- **Linux NVIDIA zero-copy** depends on driver DMA-BUF import support. Otherwise one
+  CPU copy per frame is needed.
+- **Testing coverage** comes from this machine only: Windows 11 plus NVIDIA Ampere.
+  AMD AMF, Intel QSV, AV1 hardware encode, Windows 10 and real Linux desktops are
+  **unverified** until tested on matching hardware.

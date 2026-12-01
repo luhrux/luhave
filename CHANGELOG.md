@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+### Added — Phase 3 (started)
+- `scripts/fetch-ffmpeg.ps1`: pinned LGPL-3.0 shared FFmpeg 9.1 build with SHA-256 verification.
+- `luhave-media` crate: FFmpeg bindings (ffmpeg-sys-next 9.1), build info, compiled-encoder list, and a
+  license guard test (bundled FFmpeg must be LGPL, without x264/x265).
+- Windows cargo runner that provides the FFmpeg DLLs to tests and dev runs.
+
+### Added — Phase 2 (foundation)
+- Cargo workspace: `luhave` (Tauri 2 app), `luhave-core`, `luhave-settings`, `luhave-library`.
+- Settings: TOML schema v1 with defaults, atomic saves, corrupt-file backup, per-field validation,
+  recording profiles (codec, encoder, resolution, FPS, CBR/VBR/CQP/CQ/CRF, keyframe interval, advanced options),
+  quality presets with bitrate recommendations, file-size estimates, hotkey parsing and conflict detection,
+  profile import/export.
+- Clip library: SQLite with versioned migrations, FTS5 search, filters, sorting, pagination.
+- App shell: single instance, tray icon, close-to-tray that destroys the WebView, hidden-until-rendered window,
+  daily-rotated logs with panic logging, portable mode (`portable` file next to the exe).
+- UI (Svelte 5): Home, Clips, Screenshots, Recording, Game Profiles, Settings; dark/light/system theme,
+  accent colour, density, sidebar mode, grid size, reduce motion; hotkey capture input; auto-save.
+- LICENSE-MIT and LICENSE-APACHE.
+
+### Added — Phase 1
+- Environment inspection, technology evaluation, architecture (`ARCHITECTURE.md`), roadmap (`TODO.md`).
+- Developer setup script `scripts/setup-dev.ps1`.
+
+### Decided
+- Project license: MIT OR Apache-2.0.
+- Minimum supported Rust version for development: 1.94 (required by current Tauri 2.13 / plugins).
