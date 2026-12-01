@@ -4,8 +4,8 @@
   import { app } from "../lib/state.svelte";
   import PageHeader from "../lib/PageHeader.svelte";
   import HotkeyInput from "../lib/HotkeyInput.svelte";
-  import NotYet from "../lib/NotYet.svelte";
   import EncoderTable from "../lib/EncoderTable.svelte";
+  import { hotkeys } from "../lib/hotkeys.svelte";
 
   const s = $derived(app.settings as Settings);
   const paths = $derived(app.boot?.paths);
@@ -135,16 +135,31 @@
 
   <section class="card">
     <h2>Hotkeys</h2>
-    <NotYet phase={6} what="Shortcuts are saved and checked for conflicts with each other now. System-wide registration, which also works while a game has focus, arrives in Phase 6." />
+    <p class="hint faint">
+      Shortcuts work system-wide, also while a game has focus. If another program already uses a
+      combination, it is shown here. Choose a different one.
+    </p>
     {#each HOTKEY_LABELS as h (h.key)}
+      {@const st = hotkeys.of(h.key)}
       <div class="setting">
         <div class="label">
-          <span>{h.label}</span>
-          {#if app.issueFor(`hotkeys.${h.key}`)}<span class="field-error">{app.issueFor(`hotkeys.${h.key}`)}</span>{/if}
+          <span>
+            {h.label}
+            {#if st?.state === "active"}<span class="badge"><span class="dot ok"></span>Active</span>
+            {:else if st?.state === "in_use"}<span class="badge warnb">Used by another app</span>
+            {:else if st?.state === "failed"}<span class="badge warnb">Not registered</span>
+            {:else if st?.state === "not_available"}<span class="badge">Not available yet</span>{/if}
+          </span>
+          {#if app.issueFor(`hotkeys.${h.key}`)}<span class="field-error">{app.issueFor(`hotkeys.${h.key}`)}</span>
+          {:else if st?.message && (st.state === "in_use" || st.state === "failed")}<span class="field-error">{st.message}</span>{/if}
         </div>
         <HotkeyInput value={s.hotkeys[h.key]} invalid={!!app.issueFor(`hotkeys.${h.key}`)} onchange={(v) => ((s.hotkeys[h.key] = v), save())} />
       </div>
     {/each}
+    <div class="setting">
+      <div class="label"><span>Play a sound when a shortcut action succeeds or fails</span><span class="hint">Useful in fullscreen games, where Luhave is not visible.</span></div>
+      <input type="checkbox" class="switch" bind:checked={s.general.hotkey_sound} onchange={save} />
+    </div>
     <div class="row" style="justify-content: flex-end; margin-top: var(--space-2)">
       <button class="btn" onclick={() => ((s.hotkeys = { ...DEFAULT_HOTKEYS }), save())}>Reset to defaults</button>
     </div>
@@ -239,6 +254,12 @@
     border-radius: var(--radius-s);
     background: none;
     cursor: pointer;
+  }
+  .warnb {
+    color: var(--warning);
+  }
+  .label .badge {
+    margin-left: 6px;
   }
   .hint {
     word-break: break-all;

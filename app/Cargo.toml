@@ -29,3 +29,4 @@ tauri-build = { version = "2", features = [] }
 
 [target."cfg(windows)".dependencies]
 luhave-engine = { version = "0.1.0", path = "../crates/luhave-engine" }
+luhave-hotkeys = { version = "0.1.0", path = "../crates/luhave-hotkeys" }

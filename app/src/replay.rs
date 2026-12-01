@@ -210,6 +210,25 @@ pub async fn save_replay(app: AppHandle, seconds: Option<f64>) -> Result<ReplayU
     result.map(|()| ui_state(&app))
 }
 
+/// Hotkey path: save with the configured length, give audible feedback, update the UI.
+pub fn save_from_hotkey(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = save_blocking(&app, None);
+        crate::hotkeys::feedback(&app, result.is_ok());
+        match &result {
+            Ok(()) => {
+                let _ = app.emit(LIBRARY_CHANGED_EVENT, ());
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "replay hotkey: save failed");
+                app.state::<ReplayControl>().lock().error = Some(e.clone());
+            }
+        }
+        emit_state(&app);
+    });
+}
+
 #[cfg(not(windows))]
 fn save_blocking(_app: &AppHandle, _seconds: Option<f64>) -> Result<(), String> {
     Err("Instant replay is not implemented on this platform yet.".into())

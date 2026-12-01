@@ -65,6 +65,8 @@ pub struct General {
     pub start_minimized: bool,
     /// Keep running in the tray when the main window is closed.
     pub close_to_tray: bool,
+    /// Play a short system sound when a hotkey action succeeds or fails.
+    pub hotkey_sound: bool,
 }
 
 impl Default for General {
@@ -73,6 +75,7 @@ impl Default for General {
             first_run_complete: false,
             start_minimized: false,
             close_to_tray: true,
+            hotkey_sound: true,
         }
     }
 }

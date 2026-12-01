@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod hotkeys;
 mod logging;
 mod recording;
 mod recovery;
@@ -57,11 +58,13 @@ fn run() -> Result<(), String> {
         .manage(state)
         .manage(recording::RecordingSlot::default())
         .manage(replay::ReplayControl::default())
+        .manage(hotkeys::Hotkeys::default())
         .manage(journal)
         .invoke_handler(tauri::generate_handler![
             commands::notices,
             commands::dismiss_notices,
             replay::replay_state,
+            hotkeys::hotkeys_state,
             replay::save_replay,
             recording::recording_state,
             recording::start_recording,
@@ -80,6 +83,7 @@ fn run() -> Result<(), String> {
             app.manage(luhave_engine::Engine::new());
             build_tray(app.handle())?;
             spawn_encoder_probe(app.handle().clone());
+            hotkeys::init(app.handle());
             recovery::spawn_recovery(app.handle().clone());
             if !start_minimized {
                 show_main_window(app.handle());
@@ -147,7 +151,7 @@ fn spawn_encoder_probe(app: AppHandle) {
 }
 
 /// Show the main window, creating it (and its WebView) if it does not exist.
-fn show_main_window(app: &AppHandle) {
+pub fn show_main_window(app: &AppHandle) {
     if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
         let _ = w.unminimize();
         let _ = w.show();

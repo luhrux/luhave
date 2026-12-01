@@ -2100,6 +2100,7 @@ version = "0.1.0"
 dependencies = [
  "luhave-core",
  "luhave-engine",
+ "luhave-hotkeys",
  "luhave-library",
  "luhave-media",
  "luhave-settings",
@@ -2147,6 +2148,16 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
+]
+
+[[package]]
+name = "luhave-hotkeys"
+version = "0.1.0"
+dependencies = [
+ "luhave-settings",
+ "thiserror 2.0.21",
+ "tracing",
+ "windows 0.101.0",
 ]
 
 [[package]]

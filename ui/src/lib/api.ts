@@ -65,7 +65,7 @@ export interface Hotkeys {
 
 export interface Settings {
   version: number;
-  general: { first_run_complete: boolean; start_minimized: boolean; close_to_tray: boolean };
+  general: { first_run_complete: boolean; start_minimized: boolean; close_to_tray: boolean; hotkey_sound: boolean };
   appearance: {
     theme: Theme;
     accent: string;
@@ -234,6 +234,14 @@ export const RECORDING_STATE_EVENT = "recording-state";
 export const LIBRARY_CHANGED_EVENT = "library-changed";
 export const NOTICES_EVENT = "notices";
 export const REPLAY_STATE_EVENT = "replay-state";
+export const HOTKEYS_STATE_EVENT = "hotkeys-state";
+
+export interface HotkeyStatus {
+  action: keyof Hotkeys;
+  binding: string | null;
+  state: "active" | "in_use" | "failed" | "unbound" | "not_available";
+  message: string | null;
+}
 
 export interface ReplayStatus {
   active: boolean;
@@ -305,6 +313,7 @@ export const api = {
   notices: () => invoke<string[]>("notices"),
   dismissNotices: () => invoke<void>("dismiss_notices"),
   replayState: () => invoke<ReplayUiState>("replay_state"),
+  hotkeysState: () => invoke<HotkeyStatus[]>("hotkeys_state"),
   saveReplay: (seconds?: number) => invoke<ReplayUiState>("save_replay", { seconds: seconds ?? null }),
   recordingState: () => invoke<RecordingState>("recording_state"),
   startRecording: () => invoke<RecordingState>("start_recording"),

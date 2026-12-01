@@ -112,6 +112,9 @@ pub async fn save_settings(
     *state.settings() = settings.clone();
     // Start/stop/restart the replay buffer if its settings changed (no-op otherwise).
     crate::replay::apply_async(&app);
+    // Re-register global shortcuts (fast; done on a worker so the UI never waits on it).
+    let hk_app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || crate::hotkeys::apply(&hk_app));
     tracing::debug!("settings saved");
     Ok(settings)
 }

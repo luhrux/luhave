@@ -5,6 +5,7 @@ import { api, errorMessage, isCommandError, NOTICES_EVENT, type Bootstrap, type 
 import { encoders } from "./encoders.svelte";
 import { recording } from "./recording.svelte";
 import { replay } from "./replay.svelte";
+import { hotkeys } from "./hotkeys.svelte";
 
 export type Page = "home" | "clips" | "screenshots" | "recording" | "games" | "settings";
 
@@ -41,6 +42,7 @@ class AppState {
       void encoders.start();
       void recording.start();
       void replay.start();
+      void hotkeys.start();
       void listen<string[]>(NOTICES_EVENT, (e) => (this.notices = e.payload));
       this.notices = await api.notices();
     } catch (e) {

@@ -135,6 +135,25 @@ pub async fn stop_recording(app: AppHandle) -> Result<RecordingState, String> {
     result.map(|()| app.state::<RecordingSlot>().state())
 }
 
+/// Hotkey path: start if idle, stop if recording; audible feedback and UI update.
+pub fn toggle_from_hotkey(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let was_active = app.state::<RecordingSlot>().state().active;
+        let result = if was_active {
+            stop_blocking(&app)
+        } else {
+            start_blocking(&app)
+        };
+        crate::hotkeys::feedback(&app, result.is_ok());
+        app.state::<RecordingSlot>().lock().error = result.as_ref().err().cloned();
+        if was_active && result.is_ok() {
+            let _ = app.emit(LIBRARY_CHANGED_EVENT, ());
+        }
+        emit_state(&app);
+    });
+}
+
 /// Stop and finalise any active recording (used on application exit).
 pub fn stop_on_exit(app: &AppHandle) {
     #[cfg(windows)]

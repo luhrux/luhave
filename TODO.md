@@ -6,8 +6,8 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested · `[?]`
 1. Fresh checkout: `powershell -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1` (pinned, SHA-256 verified).
 2. Ship FFmpeg DLLs next to `luhave.exe` for direct launches (today only `cargo run`/`tauri dev`
    get them via the runner).
-3. Global hotkeys (Phase 6, pulled forward): save replay / toggle recording must work in games.
-4. Audio (Phase 6): WASAPI tracks into the same lanes/sinks.
+3. Audio (Phase 6): WASAPI tracks into the same lanes/sinks.
+4. Verify hotkeys inside real fullscreen games (incl. ones running as administrator; see Phase 6 notes).
 5. Pause/resume; optional faststart finalize on normal stop (`remux::remux_to_mp4` exists).
 
 Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-capture -p luhave-engine`
@@ -105,7 +105,16 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [ ] WASAPI system loopback, process loopback (game track), mic; PipeWire / PulseAudio
 - [ ] Per-track volume, separate tracks, mic mute
 - [x] Hotkey parsing, canonical form, in-app conflict detection, capture UI, reset to defaults
-- [ ] Global registration (RegisterHotKey / XGrabKey / GlobalShortcuts portal), OS-level conflict reporting
+- [x] Windows global hotkeys (`luhave-hotkeys`): RegisterHotKey on a message-loop thread, MOD_NOREPEAT,
+      per-action status (Active / Used by another app / Not available yet) shown in Settings,
+      re-registered on every settings save; optional confirmation sound
+- [x] Actions wired: save replay, start/stop recording, open Luhave (from tray). Verified with injected
+      key presses in the running app (Alt+F10 → 19.6 s replay, Alt+F9 ×2 → recording, Alt+F6 reopens window)
+- [x] Tests: key mapping for every accepted key; conflict detection; injected keypress fires (opt-in)
+- [ ] Not yet verified inside a real fullscreen game, or with a game running elevated: a non-elevated
+      Luhave may not receive hotkeys while an elevated (admin) game has focus (Windows UIPI)
+- [ ] Remaining actions: screenshot (Phase 8), mic mute (audio), pause/resume, overlay
+- [ ] Linux: XGrabKey (X11), GlobalShortcuts portal (Wayland)
 
 ## Phase 7 — Game detection
 - [ ] Foreground-event detection, exit wait, game DB, Steam/Epic paths
