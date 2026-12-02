@@ -12,7 +12,7 @@ You need Windows 10 or 11 and an up-to-date graphics driver. Nothing else. Pick 
 - **Installer**: run `Luhave_<version>_x64-setup.exe`. It needs no admin rights.
 - **Portable**: unpack `Luhave_<version>_x64-portable.zip` and run `luhave.exe`. Everything stays in that folder.
 
-There is no public download yet. Windows may warn about an unknown publisher, because the files are not signed.
+Test versions are on the [releases page](https://github.com/luhrux/luhave/releases). Windows may warn about an unknown publisher, because the files are not signed.
 
 ## Use
 
@@ -35,7 +35,7 @@ games. It never touches a game's memory or files.
 
 | | NVIDIA | AMD | Intel |
 |---|---|---|---|
-| **Windows 11** | Works (RTX 3060: H.264, HEVC) | Written, never run on real hardware | Written, never run on real hardware |
+| **Windows 11** | Works (RTX 3060: H.264, HEVC) | Written, never run on real hardware | Fixed in 0.1.1, not confirmed yet |
 | **Windows 10** | Not tested | Not tested | Not tested |
 | **Linux** | Not available yet | Not available yet | Not available yet |
 

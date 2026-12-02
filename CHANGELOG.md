@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+
+## [0.1.1] - 2026-12-02 (early test version)
+### Fixed
+- Recording and instant replay could not start with Intel graphics (Quick Sync), although the encoder was
+  shown as available. Not yet confirmed on an Intel computer.
 ### Added — Phase 7 (game detection)
 - Luhave recognizes the running game and shows it on Home. Clips are filed under their game, carry its name,
   and can be filtered by it.

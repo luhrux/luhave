@@ -2,7 +2,8 @@
 //!
 //! [`D3d11Frames`] is an FFmpeg pool of NV12 texture-array slices on the capture device.
 //! The capture side renders into a slice ([`HwFrame::texture`]/[`HwFrame::slice`]) and the
-//! frame goes to [`HwVideoEncoder`] without ever touching system memory.
+//! frame goes to [`HwVideoEncoder`] without ever touching system memory, except for Quick Sync:
+//! FFmpeg's encoder does not take D3D11 surfaces, so those frames are copied to system memory.
 
 use std::os::raw::c_void;
 use std::ptr;
@@ -191,6 +192,25 @@ impl HwFrame {
         Self(frame, in_use.clone())
     }
 
+    /// Copy the picture into a new NV12 frame in system memory. Waits for the GPU to finish
+    /// drawing it.
+    fn to_system_memory(&self) -> Result<Frame> {
+        let out = Frame::new().ok_or_else(|| MediaError::Unsupported("out of memory".into()))?;
+        // SAFETY: both frames are valid; FFmpeg allocates the destination in the given format.
+        unsafe {
+            (*out.0).format = ff::AVPixelFormat::AV_PIX_FMT_NV12 as i32;
+            check(
+                "copying a frame from the graphics card",
+                ff::av_hwframe_transfer_data(out.0, self.0.0, 0),
+            )?;
+            check(
+                "copying frame properties",
+                ff::av_frame_copy_props(out.0, self.0.0),
+            )?;
+        }
+        Ok(out)
+    }
+
     /// The `ID3D11Texture2D*` (texture array) backing this frame.
     pub fn texture(&self) -> *mut c_void {
         // SAFETY: D3D11 hw frames store the texture in data[0].
@@ -219,6 +239,14 @@ pub struct HwVideoEncoder {
     pub(crate) ctx: CodecContext,
     name: &'static str,
     fps: u32,
+    /// The encoder takes frames from system memory.
+    copy_frames: bool,
+}
+
+/// Whether the encoder needs its frames in system memory. `LUHAVE_COPY_FRAMES=1` forces it for
+/// every encoder, to test this path without Intel hardware.
+fn needs_copy(backend: Backend) -> bool {
+    backend == Backend::Qsv || std::env::var_os("LUHAVE_COPY_FRAMES").is_some_and(|v| v == "1")
 }
 
 // SAFETY: the codec context is used by one thread at a time (moved, not shared).
@@ -250,12 +278,17 @@ impl HwVideoEncoder {
         let c = ctx.0;
         let (w, h) = frames.size();
         let fps = s.fps.max(1);
+        let copy_frames = needs_copy(s.backend);
         // SAFETY: c is a fresh context we own; frames.frames is a valid frames context.
         unsafe {
             let opts = configure(c, s, (w, h))?;
-            (*c).pix_fmt = ff::AVPixelFormat::AV_PIX_FMT_D3D11;
-            (*c).sw_pix_fmt = ff::AVPixelFormat::AV_PIX_FMT_NV12;
-            (*c).hw_frames_ctx = ff::av_buffer_ref(frames.frames);
+            if copy_frames {
+                (*c).pix_fmt = ff::AVPixelFormat::AV_PIX_FMT_NV12;
+            } else {
+                (*c).pix_fmt = ff::AVPixelFormat::AV_PIX_FMT_D3D11;
+                (*c).sw_pix_fmt = ff::AVPixelFormat::AV_PIX_FMT_NV12;
+                (*c).hw_frames_ctx = ff::av_buffer_ref(frames.frames);
+            }
             open(c, enc, name, opts)?;
         }
         tracing::info!(
@@ -264,9 +297,15 @@ impl HwVideoEncoder {
             height = h,
             fps,
             rc = s.rate_control.mode_name(),
+            copy_frames,
             "video encoder opened"
         );
-        Ok(Self { ctx, name, fps })
+        Ok(Self {
+            ctx,
+            name,
+            fps,
+            copy_frames,
+        })
     }
 
     pub fn name(&self) -> &'static str {
@@ -292,11 +331,15 @@ impl HwVideoEncoder {
         pts: i64,
         out: &mut Vec<EncodedPacket>,
     ) -> Result<()> {
-        let fptr = match &frame {
+        let copy = match &frame {
+            Some(f) if self.copy_frames => Some(f.to_system_memory()?),
+            _ => None,
+        };
+        let fptr = match copy.as_ref().or(frame.as_ref().map(|f| &f.0)) {
             Some(f) => {
                 // SAFETY: we own this frame reference.
-                unsafe { (*f.0.0).pts = pts };
-                f.0.0 as *const ff::AVFrame
+                unsafe { (*f.0).pts = pts };
+                f.0 as *const ff::AVFrame
             }
             None => ptr::null(),
         };

@@ -605,9 +605,10 @@ fn profile_settings_reach_the_file() {
     );
     assert_eq!((profile.as_str(), level), ("Main", 153));
     assert!(reorder > 0 && types.contains("BBB") && !types.contains("BBBB"));
-    for (i, t) in types.chars().enumerate() {
-        assert_eq!(t == 'K', i % 24 == 0, "keyframe every 24 frames: {types}");
-    }
+    // With lookahead NVENC adds keyframes at scene cuts, so this depends on what is on screen.
+    let gaps: Vec<usize> = types.split('K').skip(1).map(|g| g.len() + 1).collect();
+    assert!(types.starts_with('K') && gaps.contains(&24), "{types}");
+    assert!(gaps.iter().all(|g| *g <= 24), "at most 24 frames: {types}");
     // A still desktop may need less; accuracy is tested with noise in luhave-media.
     assert!(a.bitrate < 12e6 * 1.2, "bitrate {}", a.bitrate);
     assert_eq!(errors, "");

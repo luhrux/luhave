@@ -112,6 +112,8 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
       preset, tune, multipass, profile, level, B-frames, lookahead, spatial/temporal AQ
 - [x] Verified on NVENC: every option accepted for H.264 and HEVC; recorded files checked with ffprobe for codec,
       size, FPS, profile, level, B-frames, keyframe spacing, QP effect; bitrates measured with noise frames
+- [?] Quick Sync input: FFmpeg's encoder refuses D3D11 surfaces, so frames are copied to system memory first
+      (0.1.0 could never record on Intel). Copy path verified with NVENC (`LUHAVE_COPY_FRAMES=1`), not on Intel
 - [?] AMF and Quick Sync options: names checked against the bundled FFmpeg, never run on real hardware
 - [ ] Minimum bitrate and psycho-visual tuning: refused with an explanation, because no supported hardware
       encoder honours them through FFmpeg
