@@ -1,16 +1,22 @@
 # Luhave
 
-A low-overhead game clipping and recording app for Windows and Linux, written in Rust.
-Features: instant replay, manual recording, hardware encoding (NVENC / AMF / Quick Sync),
-full bitrate and rate-control control, separate audio tracks, game detection, and a clip library.
+A low-overhead game clipping and recording app, written in Rust.
 
-> **Status: pre-alpha, Phase 2 (foundation) done.** The app launches with working settings, themes and
-> a clip library, but it **does not capture or record anything yet**. That arrives in Phase 3.
-> See [TODO.md](TODO.md) for progress and [ARCHITECTURE.md](ARCHITECTURE.md) for design.
+> **Status: pre-alpha, Windows only.** Working: instant replay, recording, NVIDIA hardware encoding,
+> system and microphone audio, global hotkeys, and a clip library with a player and lossless trimming.
+> Not yet: game detection, a profile editor, screenshots, and Linux. AMD and Intel encoders are
+> written but untested. See [TODO.md](TODO.md) for progress and [ARCHITECTURE.md](ARCHITECTURE.md) for design.
 
 ## For users
-Installers are not available yet. Release builds will need no Rust, FFmpeg or developer tools,
-only an up-to-date GPU driver.
+There is no public release yet. The packages need only Windows 10 or 11 and an up-to-date GPU driver:
+- **Installer** (`Luhave_<version>_x64-setup.exe`): installs for the current user, no admin rights.
+- **Portable zip**: unpack and run `luhave.exe`. Everything stays in that folder.
+
+To build both into `dist` (needs the development setup below):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1
+```
 
 ## Development setup (Windows)
 

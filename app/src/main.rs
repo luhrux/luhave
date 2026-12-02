@@ -183,7 +183,17 @@ pub fn show_main_window(app: &AppHandle) {
         return;
     };
     // Created hidden; the UI's `bootstrap` command shows it once rendered.
-    match WebviewWindowBuilder::from_config(app, &config).and_then(|b| b.build()) {
+    let state = app.state::<AppState>();
+    let built = WebviewWindowBuilder::from_config(app, &config).and_then(|b| {
+        if state.paths.self_contained {
+            // Portable copies keep the web view's cache in their own folder too.
+            b.data_directory(state.paths.data_dir.join("cache").join("webview"))
+                .build()
+        } else {
+            b.build()
+        }
+    });
+    match built {
         Ok(w) => {
             let settings = app.state::<AppState>().settings().clone();
             set_theme(&w, &settings);

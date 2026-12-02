@@ -1,0 +1,27 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": ["nsis"],
+    "publisher": "Luhave contributors",
+    "resources": {
+      "../third_party/ffmpeg/sdk/bin/avcodec-63.dll": "avcodec-63.dll",
+      "../third_party/ffmpeg/sdk/bin/avformat-63.dll": "avformat-63.dll",
+      "../third_party/ffmpeg/sdk/bin/avutil-61.dll": "avutil-61.dll",
+      "../third_party/ffmpeg/sdk/bin/swresample-7.dll": "swresample-7.dll",
+      "../third_party/ffmpeg/sdk/bin/swscale-10.dll": "swscale-10.dll",
+      "../third_party/ffmpeg/sdk/LICENSE.txt": "licenses/FFmpeg-LGPL-3.0.txt",
+      "../packaging/licenses/GPL-3.0.txt": "licenses/GPL-3.0.txt",
+      "../LICENSE-MIT": "licenses/Luhave-MIT.txt",
+      "../LICENSE-APACHE": "licenses/Luhave-Apache-2.0.txt"
+    },
+    "windows": {
+      "webviewInstallMode": { "type": "embedBootstrapper" },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "installerHooks": "../packaging/installer-hooks.nsh",
+        "startMenuFolder": "Luhave"
+      }
+    }
+  }
+}

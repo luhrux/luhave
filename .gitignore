@@ -5,3 +5,5 @@
 *.log
 .DS_Store
 /app/gen/
+/packaging/THIRD_PARTY_NOTICES.txt
+/dist/

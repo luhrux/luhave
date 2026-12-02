@@ -1,0 +1,5 @@
+{
+  "bundle": {
+    "resources": { "../packaging/THIRD_PARTY_NOTICES.txt": "licenses/THIRD_PARTY_NOTICES.txt" }
+  }
+}

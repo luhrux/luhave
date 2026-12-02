@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+### Added — Phase 11 (Windows packages)
+- Windows installer (no admin rights, nothing else to install) and portable zip, built by
+  `scripts/package-windows.ps1`, with third-party license notices.
+- The uninstaller's "delete application data" option also removes Luhave's settings and library
+  (never recordings or screenshots).
+### Fixed
+- Release builds failed while generating the FFmpeg bindings (stack overflow in the build tool).
+- Portable copies no longer write a web cache to the user profile.
+
 ### Added — Phase 8 (clip library)
 - Clip player with thumbnails, seeking, volume, speed, frame stepping, fullscreen and keyboard shortcuts.
 - Lossless trimming to a new clip; favorite, rename, show in folder, delete to the Recycle Bin.

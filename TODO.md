@@ -7,8 +7,8 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested · `[?]`
    sidebar stays hidden until then.
 
 1. Fresh checkout: `powershell -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1` (pinned, SHA-256 verified).
-2. Ship FFmpeg DLLs next to `luhave.exe` for direct launches (today only `cargo run`/`tauri dev`
-   get them via the runner).
+2. Build packages: `powershell -ExecutionPolicy Bypass -File scriptspackage-windows.ps1` → `dist`.
+   Before publishing: see the release blockers in Phase 11.
 3. Verify hotkeys and capture inside real fullscreen games (incl. ones running as administrator).
 4. Precise A/V sync test with a known visual + audio event in the captured content.
 5. Phase 5 profile editor UI.
@@ -166,6 +166,17 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [ ] Windows 11 + NVIDIA (here); Windows 10, AMD, Intel, Linux X11/Wayland → **need hardware**
 
 ## Phase 11 — Release
-- [ ] NSIS installer (per-user, no admin) + MSI, portable zip (with `portable` marker), WebView2 bootstrapper
+- [x] NSIS installer (per-user, no admin; FFmpeg DLLs, licenses, shortcuts, uninstaller, WebView2 bootstrapper)
+- [x] Portable zip (`portable` marker; settings, clips and web cache stay in its folder)
+- [x] THIRD_PARTY_NOTICES generated at packaging time; packaging refuses GPL/nonfree FFmpeg or GPL crates
+- [x] Verified on the dev PC with only Windows' own folders on PATH: install, encoder probe, replay, recording,
+      playback, hotkey registration, update over a running copy, uninstall keeping data, uninstall deleting data
+- [ ] **Release blocker:** software H.264 must use Cisco's OpenH264 binary (patent license), see Phase 3
+- [ ] **Release blocker:** include the license texts of the libraries compiled into the FFmpeg DLLs (listed by name today)
+- [ ] **Release blocker:** real clean machine (fresh Windows 10 and 11 VM), incl. a PC without WebView2
+- [ ] Code signing (unsigned: SmartScreen warns on first run)
+- [ ] Silent updates close a running Luhave; an active recording is then repaired on the next start
+- [ ] Visible error dialog when startup fails (today only the log file)
+- [ ] Software HEVC is possible: the bundled FFmpeg contains Kvazaar (BSD)
 - [ ] AppImage, Flatpak, .deb, .rpm
 - [ ] Clean-machine verification (Windows Sandbox / fresh VM)
