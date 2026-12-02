@@ -299,7 +299,8 @@ pub async fn open_folder(
 }
 
 /// Donation page behind "Buy me a fursuit". Set at build time through
-/// `LUHAVE_SUPPORT_URL` (see `.cargo/config.toml`); without it the button is hidden.
+/// `LUHAVE_SUPPORT_URL` (see `.cargo/config.toml`); without it the button
+/// is missing from the sidebar and disabled in Settings > About.
 const SUPPORT_URL: Option<&str> = option_env!("LUHAVE_SUPPORT_URL");
 
 /// Open the donation page in the user's browser. The address is fixed at build time, so the

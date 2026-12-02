@@ -68,6 +68,7 @@ powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1
 
 ### Support button
 
-The address behind "Help me buy a fursuit" (Settings > About) is `LUHAVE_SUPPORT_URL` in
-[.cargo/config.toml](.cargo/config.toml), and nowhere else. Remove the `#` in front of that line, put in
-your own `https://` link and build again. Without a link the button is disabled and says so.
+The address behind "Help me buy a fursuit" (sidebar and Settings > About) is `LUHAVE_SUPPORT_URL` in
+[.cargo/config.toml](.cargo/config.toml), and nowhere else. To change it, put in another
+`https://` link and build again. Without a link there is no button in the sidebar, and the one in
+Settings is disabled and says so.

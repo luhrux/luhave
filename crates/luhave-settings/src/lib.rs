@@ -125,6 +125,8 @@ pub struct Appearance {
     pub clip_grid_size: GridSize,
     /// Disable non-essential animations.
     pub reduce_motion: bool,
+    /// Show the support button in the sidebar.
+    pub support_button: bool,
 }
 
 impl Default for Appearance {
@@ -136,6 +138,7 @@ impl Default for Appearance {
             sidebar: SidebarMode::Expanded,
             clip_grid_size: GridSize::Medium,
             reduce_motion: false,
+            support_button: true,
         }
     }
 }

@@ -1,10 +1,10 @@
 # FFmpeg SDK fetched by scripts/fetch-ffmpeg.ps1 (same folder name on every OS).
 [env]
 FFMPEG_DIR = { value = "third_party/ffmpeg/sdk", relative = true }
-# Support page, opened by the "Help me buy a fursuit" button in Settings > About. This is the only
-# place to set it. To change it: remove the "#" below, put in your own https:// link, build again.
+# Support page, opened by the "Help me buy a fursuit" button (sidebar and Settings > About). This is the only
+# place to set it. To change it, put in another https:// link and build again.
 # Without it (or if it is not https) the app says that no page is set up yet.
-# LUHAVE_SUPPORT_URL = "https://ko-fi.com/your-name"
+LUHAVE_SUPPORT_URL = "https://ko-fi.com/luhrux"
 
 # On Windows, executables built by cargo (tests, `cargo run`, `tauri dev`) need the FFmpeg DLLs.
 # This runner puts the SDK's bin folder on PATH for the child process only.

@@ -106,6 +106,7 @@ export interface Settings {
     sidebar: SidebarMode;
     clip_grid_size: GridSize;
     reduce_motion: boolean;
+    support_button: boolean;
   };
   storage: { clips_dir: string | null; screenshots_dir: string | null };
   replay: { enabled: boolean; duration_secs: number; max_memory_mb: number; profile_id: string };

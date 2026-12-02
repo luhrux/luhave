@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api, errorMessage } from "./lib/api";
+  import { support } from "./lib/support.svelte";
   import { app, type Page } from "./lib/state.svelte";
   import Icon, { type IconName } from "./lib/Icon.svelte";
   import Home from "./pages/Home.svelte";
@@ -95,6 +96,15 @@
           </li>
         {/each}
       </ul>
+      {#if app.boot?.support_page && app.settings.appearance.support_button}
+        <div class="support">
+          <button class="nav-item" onclick={support.open} title="Help me buy a fursuit (opens in your browser)" aria-label="Help me buy a fursuit">
+            <span class="fox" aria-hidden="true">🦊</span>
+            {#if !collapsed}<span>Help me buy a fursuit</span>{/if}
+          </button>
+          {#if support.error && !collapsed}<p class="field-error" role="alert">{support.error}</p>{/if}
+        </div>
+      {/if}
       <div class="sidebar-foot">
         {#if !collapsed}
           <span class="save-state faint" class:error={app.saveStatus === "error"}>
@@ -222,6 +232,22 @@
   }
   .nav-item.icon-only {
     width: auto;
+  }
+  .support {
+    margin-top: auto;
+    margin-bottom: var(--space-2);
+  }
+  .support .nav-item {
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+  .fox {
+    width: 18px;
+    text-align: center;
+    flex: none;
+  }
+  .support + .sidebar-foot {
+    margin-top: 0;
   }
   .sidebar-foot {
     margin-top: auto;

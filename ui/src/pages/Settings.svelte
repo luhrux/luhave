@@ -1,6 +1,7 @@
 <script lang="ts">
   import { open } from "@tauri-apps/plugin-dialog";
   import { api, errorMessage, type Hotkeys, type Settings } from "../lib/api";
+  import { support } from "../lib/support.svelte";
   import { app } from "../lib/state.svelte";
   import PageHeader from "../lib/PageHeader.svelte";
   import HotkeyInput from "../lib/HotkeyInput.svelte";
@@ -10,16 +11,6 @@
   const s = $derived(app.settings as Settings);
   const paths = $derived(app.boot?.paths);
   let actionError = $state<string | null>(null);
-
-  let supportError = $state<string | null>(null);
-  async function openSupport() {
-    supportError = null;
-    try {
-      await api.openSupportPage();
-    } catch (e) {
-      supportError = errorMessage(e);
-    }
-  }
 
   const ACCENTS = ["#4f8cff", "#7c5cff", "#22c3a6", "#3ecf5b", "#f0b341", "#ff7a45", "#ff4d6d", "#e8eaed"];
 
@@ -124,6 +115,12 @@
       <div class="label"><span>Reduce motion</span><span class="hint">Turns off interface animations.</span></div>
       <input type="checkbox" class="switch" bind:checked={s.appearance.reduce_motion} onchange={save} />
     </div>
+    {#if app.boot?.support_page}
+      <div class="setting">
+        <div class="label"><span>Support button</span><span class="hint">Shows “Help me buy a fursuit 🦊” in the sidebar.</span></div>
+        <input type="checkbox" class="switch" aria-label="Support button" bind:checked={s.appearance.support_button} onchange={save} />
+      </div>
+    {/if}
   </section>
 
   <section class="card">
@@ -231,12 +228,12 @@
       <button class="btn" onclick={() => openFolder("data")}>Open data folder</button>
     </div>
     <div class="row support">
-      <button class="btn" onclick={openSupport} disabled={!app.boot?.support_page}>Help me buy a fursuit 🦊</button>
+      <button class="btn" onclick={support.open} disabled={!app.boot?.support_page}>Help me buy a fursuit 🦊</button>
       <span class="faint">
         {app.boot?.support_page ? "Entirely optional. Opens in your browser." : "No support page is set up in this version yet."}
       </span>
     </div>
-    {#if supportError}<p class="field-error" role="alert">{supportError}</p>{/if}
+    {#if support.error}<p class="field-error" role="alert">{support.error}</p>{/if}
   </section>
 </div>
 

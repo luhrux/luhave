@@ -3,9 +3,6 @@
 Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested · `[?]` implemented but **unverified** (no hardware/platform to test)
 
 ## ⏭ Next steps (resume here)
-0. Set `LUHAVE_SUPPORT_URL` in `.cargo/config.toml` (owner's donation link). "Help me buy a fursuit" in
-   Settings > About is disabled until then.
-
 1. Fresh checkout: `powershell -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1` (pinned, SHA-256 verified).
 2. Build packages: `powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1` → `dist`.
    Before publishing: see the release blockers in Phase 11.
