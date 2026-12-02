@@ -3,6 +3,8 @@
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+
+## [0.1.2] - 2026-12-02 (early test version)
 ### Added
 - "Help me buy a fursuit" button at the bottom of the sidebar. It opens the Ko-fi page in your browser and can
   be turned off under Settings > Appearance.
