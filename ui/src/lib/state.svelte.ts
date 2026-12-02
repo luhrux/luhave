@@ -15,6 +15,8 @@ class AppState {
   settings = $state<Settings | null>(null);
   loadError = $state<string | null>(null);
   page = $state<Page>("home");
+  /** Clip shown in the player on the Clips page (null = grid). */
+  openClipId = $state<number | null>(null);
 
   /** Background notices from the backend (e.g. recovered recordings). */
   notices = $state<string[]>([]);

@@ -101,7 +101,7 @@ impl Journal {
 /// Outcome for one interrupted recording (for logs/tests).
 #[derive(Debug, PartialEq)]
 enum Outcome {
-    Recovered { title: String, truncated: bool },
+    Recovered { title: String, already_listed: bool },
     Missing,
     Failed(String),
 }
@@ -121,12 +121,12 @@ pub fn spawn_recovery(app: AppHandle) {
             tracing::info!(file = %entry.output.display(), ?outcome, "recovery");
             let state = app.state::<AppState>();
             match &outcome {
-                Outcome::Recovered { title, truncated } => {
+                Outcome::Recovered { title, already_listed } => {
                     changed = true;
-                    state.push_notice(if *truncated {
-                        format!("\u{201c}{title}\u{201d} was interrupted (Luhave closed unexpectedly). It was repaired and added to Clips; the last moments before the interruption could not be saved.")
+                    state.push_notice(if *already_listed {
+                        format!("“{title}” is complete and already in Clips.")
                     } else {
-                        format!("\u{201c}{title}\u{201d} was interrupted but is complete. It was added to Clips.")
+                        format!("“{title}” was interrupted. It was repaired and added to Clips. If Luhave closed while recording, the last seconds before that are missing.")
                     });
                 }
                 Outcome::Missing => {
@@ -168,19 +168,23 @@ fn recover_one(app: &AppHandle, entry: &JournalEntry) -> Outcome {
             .unwrap_or_default();
         return Outcome::Recovered {
             title,
-            truncated: false,
+            already_listed: true,
         };
     }
 
     // Repair into a temporary file, then replace the original only if that worked.
     let tmp = original.with_extension("recovering.mp4");
-    let truncated = match luhave_media::remux::remux_to_mp4(original, &tmp) {
+    match luhave_media::remux::remux_to_mp4(original, &tmp) {
         Ok(stats) if stats.packets > 0 => {
             if let Err(e) = std::fs::rename(&tmp, original) {
                 let _ = std::fs::remove_file(&tmp);
                 return Outcome::Failed(format!("could not replace the damaged file: {e}"));
             }
-            stats.truncated
+            tracing::info!(
+                packets = stats.packets,
+                damaged_tail = stats.truncated,
+                "recording repaired"
+            );
         }
         Ok(_) => {
             let _ = std::fs::remove_file(&tmp);
@@ -221,7 +225,10 @@ fn recover_one(app: &AppHandle, entry: &JournalEntry) -> Outcome {
         .library()
         .and_then(|lib| lib.add_clip(&clip).map_err(|e| e.to_string()))
     {
-        Ok(_) => Outcome::Recovered { title, truncated },
+        Ok(_) => Outcome::Recovered {
+            title,
+            already_listed: false,
+        },
         Err(e) => Outcome::Failed(format!(
             "repaired, but adding it to the library failed: {e}"
         )),

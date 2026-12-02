@@ -3,25 +3,16 @@
 Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested · `[?]` implemented but **unverified** (no hardware/platform to test)
 
 ## ⏭ Next steps (resume here)
-**In progress: Phase 8 clip library player.** Done: `luhave_media::thumb::thumbnail` (decode → scale →
-MJPEG) and `remux::trim_to_mp4` (lossless, starts at the keyframe before the in point), both tested.
-Remaining, in order:
-  a. App: enable Tauri `protocol-asset`, allow each clip file / the thumbnail dir in the asset scope at
-     runtime; commands clip_get, clip_set_favorite, clip_rename, clip_delete (Recycle Bin via
-     SHFileOperationW + FOF_ALLOWUNDO, confirm first), clip_reveal (opener reveal_item_in_dir),
-     clip_trim (→ new Export clip in the library).
-  b. Background thumbnail worker (clips without thumbnail → thumbnail_dir/<id>.jpg → set_thumbnail → event).
-  c. UI: thumbnails in the grid; player view (custom controls: play/pause, timeline seek, volume,
-     speed, fullscreen, time) with trim in/out handles; rename/favorite/delete/reveal.
-  d. Check that WebView2 seeks fragmented-MP4 recordings; if not, faststart-remux on stop.
+0. Set `LUHAVE_SUPPORT_URL` in `.cargo/config.toml` (owner's donation link). "Buy me a fursuit" in the
+   sidebar stays hidden until then.
 
 1. Fresh checkout: `powershell -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1` (pinned, SHA-256 verified).
 2. Ship FFmpeg DLLs next to `luhave.exe` for direct launches (today only `cargo run`/`tauri dev`
    get them via the runner).
 3. Verify hotkeys and capture inside real fullscreen games (incl. ones running as administrator).
 4. Precise A/V sync test with a known visual + audio event in the captured content.
-5. Phase 5 profile editor UI, then the clip library player (Phase 8).
-5. Pause/resume; optional faststart finalize on normal stop (`remux::remux_to_mp4` exists).
+5. Phase 5 profile editor UI.
+6. Pause/resume.
 
 Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-capture -p luhave-engine`
 (optional `LUHAVE_TEST_OUT=<dir>` for the test recording). Without the variable they pass trivially.
@@ -89,7 +80,7 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
       at startup each is repaired by stream copy (stops at the first truncated packet, output
       has faststart), registered as "… (recovered)", and a notice is shown. Verified: hard kill
       after 5 s → 229 frames recovered, 0 decode errors, journal cleared; clean stop leaves no entry
-- [ ] Faststart finalize on normal stop; pause/resume
+- [ ] Pause/resume
 - [ ] Linux: portal + PipeWire capture; X11 capture; VAAPI/NVENC
 
 ## Phase 4 — Instant replay
@@ -152,8 +143,17 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 
 ## Phase 8 — Library
 - [x] Paginated browsing, FTS search, filters, sort, favorites (backend + UI list)
-- [ ] Async thumbnails, playback (asset protocol + range requests), HEVC preview proxy
-- [ ] Trim, export, rename, delete (with confirm), open location
+- [x] Async thumbnails (one background worker; at startup and on library changes)
+- [x] Player: asset protocol with per-file access, custom controls (seek, volume, speed, frame step,
+      window fullscreen, keyboard shortcuts)
+- [x] Lossless trim to a new clip (starts at the previous keyframe; bit-exact with B-frames, tested)
+- [x] Favorite, rename (title only), show in folder, delete to the Recycle Bin after confirmation
+- [x] Recordings use FFmpeg's hybrid MP4: crash-safe while recording, normal index on stop
+      (one-hour file opens in 0.25 s instead of 19.6 s). Recordings made before this open slowly when long
+- [ ] HEVC/AV1 preview proxy (needs OS codec extensions today; the player says so)
+- [ ] Frame-exact trim start (re-encode only the first GOP); choose audio track in the player
+- [ ] Recent clips on Home; multi-select; filter by game (needs Phase 7)
+- [ ] Trash on Linux
 - [ ] Screenshots (PNG/JPEG, quality, library, notifications)
 
 ## Phase 9 — UI & customization

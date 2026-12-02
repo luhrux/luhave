@@ -68,6 +68,8 @@ pub struct Bootstrap {
     paths: PathsInfo,
     version: &'static str,
     os: String,
+    /// Whether the "Buy me a fursuit" button has a page to open.
+    support_page: bool,
 }
 
 /// Initial data for the UI. Also reveals the window: it is created hidden so the
@@ -92,6 +94,7 @@ pub async fn bootstrap(window: WebviewWindow, state: State<'_, AppState>) -> Cmd
         },
         version: luhave_core::APP_VERSION,
         os: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
+        support_page: SUPPORT_URL.is_some_and(|u| u.starts_with("https://")),
     };
     if let Err(e) = window.show().and_then(|()| window.set_focus()) {
         tracing::warn!(error = %e, "could not show main window");
@@ -283,4 +286,20 @@ pub async fn open_folder(
         .open_path(path_str, None::<&str>)
         .map_err(|e| CmdError::msg(format!("Could not open {}: {e}", path.display())))?;
     Ok(())
+}
+
+/// Donation page behind "Buy me a fursuit". Set at build time through
+/// `LUHAVE_SUPPORT_URL` (see `.cargo/config.toml`); without it the button is hidden.
+const SUPPORT_URL: Option<&str> = option_env!("LUHAVE_SUPPORT_URL");
+
+/// Open the donation page in the user's browser. The address is fixed at build time, so the
+/// UI cannot be used to open arbitrary links.
+#[tauri::command]
+pub async fn open_support_page(app: AppHandle) -> CmdResult<()> {
+    let url = SUPPORT_URL
+        .filter(|u| u.starts_with("https://"))
+        .ok_or_else(|| CmdError::msg("No support page is configured in this build."))?;
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| CmdError::msg(format!("Could not open the support page: {e}")))
 }

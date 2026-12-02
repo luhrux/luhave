@@ -84,7 +84,7 @@ pub fn thumbnail(input: &Path, output: &Path, at_secs: f64, width: u32) -> Resul
     let mut got = false;
     // SAFETY: valid contexts/packets/frames throughout.
     unsafe {
-        'read: loop {
+        loop {
             let r = ff::av_read_frame(ic, pkt.0);
             let eof = r < 0;
             if !eof && (*pkt.0).stream_index != vi {
@@ -98,16 +98,13 @@ pub fn thumbnail(input: &Path, output: &Path, at_secs: f64, width: u32) -> Resul
             if sent < 0 && sent != ff::AVERROR(ff::EAGAIN) && !eof {
                 return Err(ff_err("decoding the clip", sent));
             }
-            loop {
-                let r = ff::avcodec_receive_frame(dctx.0, frame.0);
-                if r == 0 {
-                    got = true;
-                    break 'read;
-                }
-                if r == ff::AVERROR(ff::EAGAIN) {
-                    break;
-                }
-                break 'read; // EOF or error
+            let r = ff::avcodec_receive_frame(dctx.0, frame.0);
+            if r == 0 {
+                got = true;
+                break;
+            }
+            if r != ff::AVERROR(ff::EAGAIN) {
+                break; // EOF or error
             }
             if eof {
                 break;

@@ -109,6 +109,7 @@ export interface Bootstrap {
   paths: AppPathsInfo;
   version: string;
   os: string;
+  support_page: boolean;
 }
 
 export interface StorageInfo {
@@ -233,6 +234,7 @@ export const ENCODERS_READY_EVENT = "encoders-ready";
 export const RECORDING_STATE_EVENT = "recording-state";
 export const LIBRARY_CHANGED_EVENT = "library-changed";
 export const NOTICES_EVENT = "notices";
+export const THUMBNAIL_READY_EVENT = "thumbnail-ready";
 export const REPLAY_STATE_EVENT = "replay-state";
 export const HOTKEYS_STATE_EVENT = "hotkeys-state";
 
@@ -309,6 +311,13 @@ export const api = {
   sizeEstimates: (profile: RecordingProfile, audioTracks: number) =>
     invoke<DurationEstimate[]>("size_estimates", { profile, audioTracks }),
   openFolder: (kind: "logs" | "data" | "clips" | "screenshots") => invoke<void>("open_folder", { kind }),
+  openSupportPage: () => invoke<void>("open_support_page"),
+  openClip: (id: number) => invoke<{ clip: Clip; file_exists: boolean }>("open_clip", { id }),
+  setClipFavorite: (id: number, favorite: boolean) => invoke<Clip>("set_clip_favorite", { id, favorite }),
+  renameClip: (id: number, title: string) => invoke<Clip>("rename_clip", { id, title }),
+  deleteClip: (id: number) => invoke<void>("delete_clip", { id }),
+  revealClip: (id: number) => invoke<void>("reveal_clip", { id }),
+  trimClip: (id: number, startMs: number, endMs: number) => invoke<Clip>("trim_clip", { id, startMs, endMs }),
   encoderStatus: () => invoke<EncoderStatus>("encoder_status"),
   notices: () => invoke<string[]>("notices"),
   dismissNotices: () => invoke<void>("dismiss_notices"),

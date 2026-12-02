@@ -1,11 +1,11 @@
 import { listen } from "@tauri-apps/api/event";
-import { LIBRARY_CHANGED_EVENT } from "./api";
+import { LIBRARY_CHANGED_EVENT, THUMBNAIL_READY_EVENT } from "./api";
 
-/** Subscribe to library changes; returns an unsubscribe function (for onMount cleanup). */
-export function onLibraryChanged(cb: () => void): () => void {
+/** Subscribe to a backend event; returns an unsubscribe function (for onMount cleanup). */
+function on<T>(event: string, cb: (payload: T) => void): () => void {
   let unlisten: (() => void) | undefined;
   let cancelled = false;
-  void listen(LIBRARY_CHANGED_EVENT, cb).then((u) => {
+  void listen<T>(event, (e) => cb(e.payload)).then((u) => {
     if (cancelled) u();
     else unlisten = u;
   });
@@ -14,3 +14,8 @@ export function onLibraryChanged(cb: () => void): () => void {
     unlisten?.();
   };
 }
+
+export const onLibraryChanged = (cb: () => void) => on<null>(LIBRARY_CHANGED_EVENT, cb);
+
+export const onThumbnailReady = (cb: (t: { id: number; path: string }) => void) =>
+  on<{ id: number; path: string }>(THUMBNAIL_READY_EVENT, cb);

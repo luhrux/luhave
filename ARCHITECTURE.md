@@ -150,7 +150,7 @@ luhave-pacer thread (every 1/fps)
   └─ take latest, or re-reference the previous surface if the screen did not change
      → hardware encoder (pts = tick index → exact CFR) → bounded channel (256 packets)
 luhave-muxer thread
-  └─ fragmented MP4 (crash-safe) → disk
+  └─ hybrid MP4 (fragmented while recording = crash-safe; normal index added on stop) → disk
 ```
 
 - One D3D11 device (multithread-protected) is shared by capture, conversion and FFmpeg.

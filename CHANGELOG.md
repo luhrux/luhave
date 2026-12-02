@@ -3,6 +3,16 @@
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+### Added — Phase 8 (clip library)
+- Clip player with thumbnails, seeking, volume, speed, frame stepping, fullscreen and keyboard shortcuts.
+- Lossless trimming to a new clip; favorite, rename, show in folder, delete to the Recycle Bin.
+- "Buy me a fursuit" support button (shown when a donation link is configured).
+### Changed
+- Finished recordings have a normal MP4 index, so long ones open instantly. Still crash-safe while recording.
+### Fixed
+- Trimming could drop a frame that the last B-frames depend on.
+- The crash-recovery notice no longer claims an interrupted recording is complete.
+
 ### Added — Phase 3 (started)
 - `scripts/fetch-ffmpeg.ps1`: pinned LGPL-3.0 shared FFmpeg 9.1 build with SHA-256 verification.
 - `luhave-media` crate: FFmpeg bindings (ffmpeg-sys-next 9.1), build info, compiled-encoder list, and a

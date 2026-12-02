@@ -13,7 +13,7 @@ luhave-media = { version = "0.1.0", path = "../crates/luhave-media" }
 luhave-settings = { path = "../crates/luhave-settings" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
-tauri = { version = "2", features = ["tray-icon"] }
+tauri = { version = "2", features = ["protocol-asset", "tray-icon"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"

@@ -34,3 +34,12 @@ export function formatMbps(kbps: number): string {
 export function formatDate(ms: number): string {
   return new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
+
+/** Seconds → "1:23.45" (player and trim times). */
+export function formatTimecode(secs: number): string {
+  const cs = Math.max(0, Math.round(secs * 100));
+  const h = Math.floor(cs / 360000);
+  const m = Math.floor(cs / 6000) % 60;
+  const s = ((cs % 6000) / 100).toFixed(2).padStart(5, "0");
+  return h > 0 ? `${h}:${m.toString().padStart(2, "0")}:${s}` : `${m}:${s}`;
+}

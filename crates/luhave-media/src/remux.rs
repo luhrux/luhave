@@ -316,6 +316,7 @@ pub fn trim_to_mp4(input: &Path, output: &Path, start_us: i64, end_us: i64) -> R
     let mut last_video_us = 0i64;
     let mut packets = 0u64;
     let mut video_done = false;
+    let mut newest_video_us = i64::MIN;
     loop {
         // SAFETY: valid input context and packet.
         let r = unsafe { ff::av_read_frame(src.0, pkt.0) };
@@ -344,10 +345,17 @@ pub fn trim_to_mp4(input: &Path, output: &Path, start_us: i64, end_us: i64) -> R
                         false
                     }
                 }
+                // Video is stored in decode order. With B-frames, a frame shown before the end
+                // can depend on one shown after it, so copy until all frames up to the end are
+                // complete: the first packet that starts a new reference past the end stops it.
+                (Some(_), Some(b)) if is_video => {
+                    video_done |= ts_us > newest_video_us && newest_video_us >= end_us;
+                    !video_done && ts_us >= b
+                }
                 (Some(_), Some(b)) => ts_us >= b && ts_us <= end_us,
             };
-            if is_video && base_us.is_some() && ts_us > end_us {
-                video_done = true;
+            if is_video && keep {
+                newest_video_us = newest_video_us.max(ts_us);
             }
             if keep && let (Some(o), Some(b)) = (map[idx], base_us) {
                 let offset = ff::av_rescale_q(b, micros, itb);

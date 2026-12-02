@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod audio;
+mod clips;
 mod commands;
 mod hotkeys;
 mod logging;
@@ -80,6 +81,13 @@ fn run() -> Result<(), String> {
             commands::size_estimates,
             commands::open_folder,
             commands::encoder_status,
+            commands::open_support_page,
+            clips::open_clip,
+            clips::set_clip_favorite,
+            clips::rename_clip,
+            clips::delete_clip,
+            clips::reveal_clip,
+            clips::trim_clip,
         ])
         .setup(move |app| {
             #[cfg(windows)]
@@ -88,6 +96,7 @@ fn run() -> Result<(), String> {
             build_tray(app.handle())?;
             spawn_encoder_probe(app.handle().clone());
             hotkeys::init(app.handle());
+            clips::spawn_thumbnailer(app.handle().clone());
             recovery::spawn_recovery(app.handle().clone());
             if !start_minimized {
                 show_main_window(app.handle());

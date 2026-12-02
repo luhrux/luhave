@@ -1,6 +1,8 @@
 # FFmpeg SDK fetched by scripts/fetch-ffmpeg.ps1 (same folder name on every OS).
 [env]
 FFMPEG_DIR = { value = "third_party/ffmpeg/sdk", relative = true }
+# Page opened by the "Buy me a fursuit" button (https only). The button is hidden until this is set:
+# LUHAVE_SUPPORT_URL = "https://ko-fi.com/your-name"
 
 # On Windows, executables built by cargo (tests, `cargo run`, `tauri dev`) need the FFmpeg DLLs.
 # This runner puts the SDK's bin folder on PATH for the child process only.

@@ -1,7 +1,9 @@
 //! MP4 writer for one video stream plus any number of audio streams.
 //!
 //! - [`MuxLayout::Fragmented`] for live recordings: a crash leaves a playable file up to the
-//!   last fragment.
+//!   last fragment. A clean finish adds a normal index without rewriting the media data
+//!   (FFmpeg's "hybrid" mode), because players must scan a purely fragmented file from start
+//!   to end before opening it (measured: 20 s for a one-hour recording, 0.25 s with the index).
 //! - [`MuxLayout::Faststart`] for files written in one go (saved replays): index at the
 //!   front, so players start instantly.
 //!
@@ -109,7 +111,9 @@ impl Mp4Muxer {
             )?;
             let mut opts = Dict::new();
             let flags = match layout {
-                MuxLayout::Fragmented => "frag_keyframe+empty_moov+default_base_moof",
+                MuxLayout::Fragmented => {
+                    "hybrid_fragmented+frag_keyframe+empty_moov+default_base_moof"
+                }
                 MuxLayout::Faststart => "+faststart",
             };
             opts.set("movflags", flags)

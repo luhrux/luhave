@@ -7,6 +7,7 @@ pub mod clock;
 pub mod paths;
 pub mod storage;
 pub mod time;
+pub mod trash;
 
 pub use paths::{AppPaths, PathsError};
 

@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Permissions for the main window. Kept minimal: app commands, events, folder picker.",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:allow-open"]
+  "permissions": ["core:default", "core:window:allow-set-fullscreen", "dialog:allow-open"]
 }

@@ -4,9 +4,10 @@
   import { formatBytes, formatDate, formatDuration } from "../lib/format";
   import PageHeader from "../lib/PageHeader.svelte";
   import Icon from "../lib/Icon.svelte";
-  import NotYet from "../lib/NotYet.svelte";
   import { onMount } from "svelte";
-  import { onLibraryChanged } from "../lib/events";
+  import { convertFileSrc } from "@tauri-apps/api/core";
+  import { onLibraryChanged, onThumbnailReady } from "../lib/events";
+  import Player from "../lib/Player.svelte";
 
   const PAGE = 60;
 
@@ -21,7 +22,7 @@
   let error = $state<string | null>(null);
   let requestId = 0;
 
-  async function load(append: boolean) {
+  async function load(append: boolean, limit = PAGE) {
     const id = ++requestId;
     loading = true;
     try {
@@ -31,7 +32,7 @@
         kind: kind === "all" ? null : kind,
         favorites_only: favoritesOnly,
         sort,
-        limit: PAGE,
+        limit,
         offset: append ? items.length : 0,
       });
       if (id !== requestId) return; // a newer query superseded this one
@@ -54,13 +55,27 @@
     return () => clearTimeout(debounce);
   });
 
-  onMount(() => onLibraryChanged(() => void load(false)));
+  onMount(() => {
+    // Keep everything already loaded on screen when the library changes.
+    const offLib = onLibraryChanged(() => void load(false, Math.min(500, Math.max(PAGE, items.length))));
+    const offThumb = onThumbnailReady(({ id, path }) => {
+      const c = items.find((i) => i.id === id);
+      if (c) c.thumbnail_path = path;
+    });
+    return () => {
+      offLib();
+      offThumb();
+    };
+  });
 
   const gridMin = $derived(
     { small: 180, medium: 240, large: 320 }[app.settings?.appearance.clip_grid_size ?? "medium"],
   );
 </script>
 
+{#if app.openClipId !== null}
+  <Player clipId={app.openClipId} onclose={() => (app.openClipId = null)} onopen={(id) => (app.openClipId = id)} />
+{:else}
 <PageHeader title="Clips" subtitle={total === 1 ? "1 clip" : `${total} clips`} />
 
 <div class="toolbar">
@@ -96,14 +111,14 @@
     {:else}
       <h2>No clips yet</h2>
       <p class="muted">Recordings appear here when you stop them. Start one from the Recording page.</p>
-      <NotYet phase={8} what="Playback, thumbnails and trimming arrive with the full clip library." />
     {/if}
   </div>
 {:else}
   <div class="grid" style="--min: {gridMin}px">
     {#each items as clip (clip.id)}
-      <article class="clip">
+      <button class="clip" onclick={() => (app.openClipId = clip.id)}>
         <div class="thumb">
+          {#if clip.thumbnail_path}<img src={convertFileSrc(clip.thumbnail_path)} alt="" loading="lazy" decoding="async" />{/if}
           <span class="duration">{formatDuration(clip.duration_ms)}</span>
           {#if clip.favorite}<span class="fav-mark"><Icon name="star" size={14} /></span>{/if}
         </div>
@@ -116,12 +131,13 @@
             {clip.height ? `${clip.height}p` : ""}{clip.fps ? ` ${Math.round(clip.fps)} FPS` : ""} · {formatBytes(clip.size_bytes)}
           </p>
         </div>
-      </article>
+      </button>
     {/each}
   </div>
   {#if items.length < total}
     <div class="more"><button class="btn" disabled={loading} onclick={() => load(true)}>Load more</button></div>
   {/if}
+{/if}
 {/if}
 
 <style>
@@ -169,6 +185,21 @@
     overflow: hidden;
     background: var(--surface);
     border: 1px solid var(--border);
+    padding: 0;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color var(--t-fast);
+  }
+  .clip:hover,
+  .clip:focus-visible {
+    border-color: var(--accent);
+    outline: none;
+  }
+  .thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
   }
   .thumb {
     aspect-ratio: 16 / 9;

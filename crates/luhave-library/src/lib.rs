@@ -405,6 +405,18 @@ impl Library {
         )
     }
 
+    /// `(id, created_at_ms, path)` of every clip that has no thumbnail yet, newest first.
+    pub fn clips_without_thumbnail(&self) -> Result<Vec<(i64, i64, PathBuf)>> {
+        let mut st = self.conn.prepare_cached(
+            "SELECT id, created_at, path FROM clips WHERE thumbnail_path IS NULL
+             ORDER BY created_at DESC",
+        )?;
+        let rows = st.query_map([], |r| {
+            Ok((r.get(0)?, r.get(1)?, PathBuf::from(r.get::<_, String>(2)?)))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Update the path after the file was moved/renamed on disk.
     pub fn set_clip_path(&self, id: i64, path: &Path) -> Result<()> {
         self.update_one(
@@ -630,6 +642,20 @@ mod tests {
                 .is_none()
         );
         assert!(lib.add_clip(&clip(1, "b", None)).is_err());
+    }
+
+    #[test]
+    fn lists_clips_that_still_need_a_thumbnail() {
+        let lib = Library::open_in_memory().unwrap();
+        let a = lib.add_clip(&clip(1, "a", None)).unwrap();
+        let b = lib.add_clip(&clip(2, "b", None)).unwrap();
+        let ids = || -> Vec<i64> {
+            let v = lib.clips_without_thumbnail().unwrap();
+            v.into_iter().map(|c| c.0).collect()
+        };
+        assert_eq!(ids(), [b, a]);
+        lib.set_thumbnail(b, Some(Path::new("t.jpg"))).unwrap();
+        assert_eq!(ids(), [a]);
     }
 
     #[test]
