@@ -4,6 +4,7 @@
 //! (e.g. free disk space). Capture/audio/hotkey platform code lives in its own crates.
 
 pub mod clock;
+pub mod dialog;
 pub mod paths;
 pub mod storage;
 pub mod time;

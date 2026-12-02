@@ -3,6 +3,8 @@
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+### Added
+- If Luhave cannot start or open its window, it shows what went wrong and where the log files are.
 
 ## [0.1.3] - 2026-12-02 (early test version)
 ### Fixed

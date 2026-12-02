@@ -25,11 +25,24 @@ const MAIN_WINDOW: &str = "main";
 
 fn main() {
     if let Err(e) = run() {
-        // Logging may not be up yet; report to stderr and, on Windows release builds,
-        // there is no console, so also try the log file directory via tracing.
+        // Logging may not be up yet, and release builds have no console: show a message too.
         tracing::error!(error = %e, "fatal startup error");
         eprintln!("Luhave failed to start: {e}");
+        luhave_core::dialog::show_error("Luhave could not start", &with_log_hint(&e));
         std::process::exit(1);
+    }
+}
+
+/// Add where the log files are, for error messages outside the normal window.
+fn with_log_hint(error: &str) -> String {
+    match AppPaths::resolve() {
+        Ok(p) => format!(
+            "{error}
+
+Log files: {}",
+            p.log_dir.display()
+        ),
+        Err(_) => error.to_owned(),
     }
 }
 
@@ -104,7 +117,15 @@ fn run() -> Result<(), String> {
             #[cfg(windows)]
             app.manage(luhave_engine::Engine::new());
             audio::apply(app.handle());
-            build_tray(app.handle())?;
+            if let Err(e) = build_tray(app.handle()) {
+                // Returning the error would make Tauri panic without a visible message.
+                tracing::error!(error = %e, "could not create the tray icon");
+                luhave_core::dialog::show_error(
+                    "Luhave could not start",
+                    &with_log_hint(&format!("The tray icon could not be created: {e}")),
+                );
+                std::process::exit(1);
+            }
             games::spawn(app.handle().clone());
             spawn_encoder_probe(app.handle().clone());
             hotkeys::init(app.handle());
@@ -210,7 +231,20 @@ pub fn show_main_window(app: &AppHandle) {
             let settings = app.state::<AppState>().settings().clone();
             set_theme(&w, &settings);
         }
-        Err(e) => tracing::error!(error = %e, "could not create main window"),
+        Err(e) => {
+            tracing::error!(error = %e, "could not create main window");
+            let text = with_log_hint(&format!(
+                "The window could not be opened: {e}
+
+Luhave is still running in the tray. Quit it                  there and start it again. If that does not help, restart the computer."
+            ));
+            // On its own thread: recording and shortcuts keep working while the message is open.
+            let _ = std::thread::Builder::new()
+                .name("error-message".into())
+                .spawn(move || {
+                    luhave_core::dialog::show_error("Luhave could not open its window", &text)
+                });
+        }
     }
 }
 

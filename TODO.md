@@ -196,6 +196,7 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [ ] **Release blocker:** real clean machine (fresh Windows 10 and 11 VM), incl. a PC without WebView2
 - [ ] Code signing (unsigned: SmartScreen warns on first run)
 - [ ] Silent updates close a running Luhave; an active recording is then repaired on the next start
-- [ ] Visible error dialog when startup fails (today only the log file)
+- [x] Visible error message when startup fails (verified)
+- [?] Visible error message when the window cannot be opened (written; only WebView2's own message was seen in the test)
 - [ ] AppImage, Flatpak, .deb, .rpm
 - [ ] Clean-machine verification (Windows Sandbox / fresh VM)
