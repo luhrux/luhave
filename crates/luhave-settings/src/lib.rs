@@ -397,17 +397,30 @@ fn validate_profile(p: &RecordingProfile, at: &str, out: &mut Vec<ValidationIssu
         } => out.push(issue(rc, "Bitrate cap must be greater than 0")),
         _ => {}
     }
-    if p.audio.bitrate_kbps == 0 || p.audio.bitrate_kbps > 1536 {
+    // 576 kbps is the most a 48 kHz stereo AAC stream can hold; FFmpeg would lower more by itself.
+    if !(32..=576).contains(&p.audio.bitrate_kbps) {
         out.push(issue(
             format!("{at}.audio.bitrate_kbps"),
-            "Audio bitrate must be 1–1536 kbps",
+            "Audio bitrate must be 32–576 kbps",
         ));
     }
-    if ![44_100, 48_000].contains(&p.audio.sample_rate) {
+    if p.audio.sample_rate != 48_000 {
         out.push(issue(
             format!("{at}.audio.sample_rate"),
-            "Sample rate must be 44100 or 48000 Hz",
+            "Only 48000 Hz audio is supported",
         ));
+    }
+}
+
+impl RecordingProfile {
+    /// Problems with this profile's values; fields are relative (`video.fps`).
+    pub fn issues(&self) -> Vec<ValidationIssue> {
+        let mut out = Vec::new();
+        validate_profile(self, "profile", &mut out);
+        for i in &mut out {
+            i.field = i.field.trim_start_matches("profile.").to_owned();
+        }
+        out
     }
 }
 
@@ -547,19 +560,25 @@ impl Settings {
         })?)
     }
 
-    /// Parse an exported profile and add it, assigning a fresh id if the id is taken.
-    /// Returns the id under which it was stored.
-    pub fn import_profile(&mut self, text: &str) -> Result<String, SettingsError> {
+    /// Parse and validate an exported profile.
+    pub fn parse_profile(text: &str) -> Result<RecordingProfile, SettingsError> {
         #[derive(Deserialize)]
         struct Import {
             profile: RecordingProfile,
         }
-        let Import { mut profile } = toml::from_str(text)?;
-        let mut probe = Vec::new();
-        validate_profile(&profile, "profile", &mut probe);
-        if !probe.is_empty() {
-            return Err(SettingsError::Invalid(probe));
+        let Import { profile } = toml::from_str(text)?;
+        let issues = profile.issues();
+        if issues.is_empty() {
+            Ok(profile)
+        } else {
+            Err(SettingsError::Invalid(issues))
         }
+    }
+
+    /// Parse an exported profile and add it, assigning a fresh id if the id is taken.
+    /// Returns the id under which it was stored.
+    pub fn import_profile(&mut self, text: &str) -> Result<String, SettingsError> {
+        let mut profile = Self::parse_profile(text)?;
         if self.profile(&profile.id).is_some() {
             profile.id = self.unique_profile_id(&profile.name);
         }

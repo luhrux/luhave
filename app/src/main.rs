@@ -6,6 +6,7 @@ mod clips;
 mod commands;
 mod hotkeys;
 mod logging;
+mod profiles;
 mod recording;
 mod recovery;
 mod replay;
@@ -82,6 +83,10 @@ fn run() -> Result<(), String> {
             commands::open_folder,
             commands::encoder_status,
             commands::open_support_page,
+            profiles::check_profile,
+            profiles::profile_hints,
+            profiles::export_profile,
+            profiles::import_profile,
             clips::open_clip,
             clips::set_clip_favorite,
             clips::rename_clip,

@@ -58,6 +58,9 @@ pub struct EncoderProbe {
     pub tunes: Vec<String>,
     pub profiles: Vec<String>,
     pub multipass: Vec<String>,
+    pub levels: Vec<String>,
+    /// Advanced on/off options this encoder family has.
+    pub advanced: crate::setup::AdvancedSupport,
     /// Input pixel formats the encoder accepts.
     pub pixel_formats: Vec<String>,
     pub probe_ms: u64,
@@ -188,6 +191,8 @@ fn empty_probe(
         tunes: Vec::new(),
         profiles: Vec::new(),
         multipass: Vec::new(),
+        levels: Vec::new(),
+        advanced: crate::setup::advanced_support(backend, codec),
         pixel_formats: Vec::new(),
         probe_ms: 0,
     }
@@ -261,7 +266,9 @@ pub fn probe_one(codec: VideoCodec, backend: Backend) -> EncoderProbe {
         probe.tunes = option_constants(enc, "tune");
         probe.profiles = option_constants(enc, "profile");
         probe.multipass = option_constants(enc, "multipass");
+        probe.levels = option_constants(enc, "level");
     }
+    curate(&mut probe);
     let Some(pix) = input_format(&probe.pixel_formats) else {
         probe.status = ProbeStatus::NotProbed {
             reason: format!("{name} needs GPU input frames; tested together with capture"),
@@ -311,6 +318,24 @@ pub fn probe_one(codec: VideoCodec, backend: Backend) -> EncoderProbe {
     }
     probe.probe_ms = start.elapsed().as_millis() as u64;
     probe
+}
+
+/// Keep only the values that make sense for what Luhave records (8-bit 4:2:0), without
+/// aliases. FFmpeg lists every constant it knows, whether or not it fits the input.
+fn curate(p: &mut EncoderProbe) {
+    // 10-bit, 4:2:2, 4:4:4 and multiview profiles describe other kinds of video.
+    const OTHER_VIDEO: [&str; 6] = ["high10", "high422", "high444p", "main10", "rext", "mv"];
+    p.profiles.retain(|x| !OTHER_VIDEO.contains(&x.as_str()));
+    // "lossless" overrides the rate control (see `setup::advanced_options`).
+    p.tunes.retain(|x| x != "lossless");
+    if p.backend == Backend::Nvenc {
+        // "slow", "medium", "fast" are old names for combinations of p1–p7 and multipass.
+        p.presets.retain(|x| x.starts_with('p'));
+    }
+    // "4" next to "4.0"; "auto" is the same as not setting a level.
+    let all = p.levels.clone();
+    p.levels
+        .retain(|x| x != "auto" && (x.contains('.') || !all.contains(&format!("{x}.0"))));
 }
 
 /// Choose a system-memory input format for probing (NV12 preferred).
@@ -448,7 +473,6 @@ fn test_encode_inner(
         (*c).max_b_frames = 0;
         (*c).bit_rate = rc.bit_rate;
         (*c).rc_max_rate = rc.max_rate;
-        (*c).rc_min_rate = rc.min_rate;
         (*c).rc_buffer_size = rc.buffer_size;
         if let Some(q) = rc.global_quality {
             (*c).global_quality = q;
@@ -616,7 +640,10 @@ mod tests {
                 let m = p.rate_controls.iter().find(|r| r.mode == mode).unwrap();
                 assert!(m.supported, "{codec:?} {mode}: {m:?}");
             }
-            assert!(p.presets.iter().any(|x| x == "p7"), "{:?}", p.presets);
+            assert_eq!(p.presets, ["p1", "p2", "p3", "p4", "p5", "p6", "p7"]);
+            assert!(p.profiles.iter().any(|x| x == "main"), "{:?}", p.profiles);
+            assert!(!p.profiles.iter().any(|x| x == "main10" || x == "high10"));
+            assert!(p.levels.iter().any(|x| x == "4.0") && !p.levels.iter().any(|x| x == "4"));
         }
     }
 }

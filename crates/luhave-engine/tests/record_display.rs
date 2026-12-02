@@ -11,10 +11,17 @@ use std::time::Duration;
 
 use luhave_engine::{Engine, RecordingSpec, ReplaySpec};
 use luhave_media::{Backend, Resolved, probe_all};
-use luhave_settings::{EncoderChoice, RateControl, RecordingProfile, Resolution, default_profiles};
+use luhave_settings::{
+    EncoderChoice, RateControl, RecordingProfile, Resolution, VideoCodec, default_profiles,
+};
 
 /// Tests share the GPU/display; run them one at a time.
 static SERIAL: Mutex<()> = Mutex::new(());
+
+/// One failed test must not fail the others through a poisoned lock.
+fn serial() -> std::sync::MutexGuard<'static, ()> {
+    SERIAL.lock().unwrap_or_else(|p| p.into_inner())
+}
 
 fn enabled() -> bool {
     std::env::var_os("LUHAVE_CAPTURE_TESTS").is_some()
@@ -188,6 +195,14 @@ fn sound_onset(path: &Path) -> Option<f64> {
         .output()
         .unwrap();
     let log = String::from_utf8_lossy(&out.stderr);
+    let quiet_from = log
+        .lines()
+        .find_map(|l| l.split("silence_start: ").nth(1))
+        .and_then(|v| v.trim().parse::<f64>().ok());
+    assert!(
+        quiet_from.is_some_and(|t| t < 0.1),
+        "cannot test: something else is playing sound on this computer"
+    );
     log.lines()
         .find_map(|l| l.split("silence_end: ").nth(1))
         .and_then(|v| v.split_whitespace().next())
@@ -219,7 +234,7 @@ fn manual_recording() {
     if !enabled() {
         return;
     }
-    let _g = SERIAL.lock().unwrap();
+    let _g = serial();
     let (profile, backend) = hw_profile(
         "recording-high-1080p60",
         RateControl::Cbr {
@@ -269,7 +284,7 @@ fn instant_replay_saves_and_shared_recording() {
     if !enabled() {
         return;
     }
-    let _g = SERIAL.lock().unwrap();
+    let _g = serial();
     // Replay profile: 1 s keyframes.
     let (replay_profile, backend) = hw_profile(
         "replay-balanced-1080p60",
@@ -433,7 +448,7 @@ fn audio_is_in_sync_with_video() {
     if !enabled() {
         return;
     }
-    let _g = SERIAL.lock().unwrap();
+    let _g = serial();
     let (profile, backend) = hw_profile(
         "recording-high-1080p60",
         RateControl::Cbr {
@@ -497,4 +512,129 @@ fn audio_is_in_sync_with_video() {
         "audio is misplaced by {:+.0} ms",
         error * 1000.0
     );
+}
+
+/// (codec profile, level, B-frame reorder depth, frame types in presentation order).
+fn video_details(path: &Path) -> (String, i64, i64, String) {
+    let out = Command::new(ff_tool("ffprobe.exe"))
+        .args(["-v", "error", "-select_streams", "v:0", "-show_entries"])
+        .arg("stream=profile,level,has_b_frames:frame=pict_type,key_frame")
+        .args(["-of", "json"])
+        .arg(path)
+        .output()
+        .unwrap();
+    let j: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let s = &j["streams"][0];
+    let types = j["frames"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(
+            |f| match (f["key_frame"].as_i64(), f["pict_type"].as_str()) {
+                (Some(1), _) => "K",
+                (_, Some(t)) => t,
+                _ => "?",
+            },
+        )
+        .collect();
+    (
+        s["profile"].as_str().unwrap_or_default().to_owned(),
+        s["level"].as_i64().unwrap_or(0),
+        s["has_b_frames"].as_i64().unwrap_or(0),
+        types,
+    )
+}
+
+fn record(profile: RecordingProfile, backend: Backend, name: &str, secs: u64) -> PathBuf {
+    let out = out_dir().join(name);
+    let engine = Engine::new();
+    engine
+        .start_recording(RecordingSpec {
+            output: out.clone(),
+            profile,
+            backend,
+        })
+        .unwrap();
+    std::thread::sleep(Duration::from_secs(secs));
+    let s = engine.stop_recording().unwrap();
+    println!("{name}: {s:?}");
+    assert_eq!(s.dropped_pool_exhausted, 0, "enough GPU surfaces");
+    out
+}
+
+/// What a profile says is what the file contains.
+#[test]
+fn profile_settings_reach_the_file() {
+    if !enabled() {
+        return;
+    }
+    let _g = serial();
+
+    // HEVC, odd size and frame rate, long lookahead, explicit B-frames, 0.5 s keyframes.
+    let (mut p, _) = hw_profile(
+        "recording-high-1080p60",
+        RateControl::Cbr {
+            bitrate_kbps: 12_000,
+        },
+    );
+    p.video.codec = VideoCodec::Hevc;
+    let Resolved::Ok { backend, .. } = probe_all().resolve(VideoCodec::Hevc, EncoderChoice::Auto)
+    else {
+        println!("skipped: no HEVC encoder");
+        return;
+    };
+    p.video.resolution = Resolution::Fixed {
+        width: 1600,
+        height: 900,
+    };
+    p.video.fps = 48;
+    p.video.keyframe_interval_ms = 500;
+    p.video.advanced.preset = Some("p5".into());
+    p.video.advanced.b_frames = Some(3);
+    p.video.advanced.lookahead_frames = Some(32);
+    p.video.advanced.spatial_aq = Some(true);
+    p.video.advanced.level = Some("5.1".into());
+    let f = record(p, backend, "luhave-test-settings-hevc.mp4", 4);
+    let (a, (profile, level, reorder, types), errors) =
+        (probe(&f), video_details(&f), decode_errors(&f));
+    cleanup(&[&f]);
+    println!("{profile} {level} {reorder} {types}");
+    assert_eq!(
+        (a.codec.as_str(), a.width, a.height, a.rate.as_str()),
+        ("hevc", 1600, 900, "48/1")
+    );
+    assert_eq!((profile.as_str(), level), ("Main", 153));
+    assert!(reorder > 0 && types.contains("BBB") && !types.contains("BBBB"));
+    for (i, t) in types.chars().enumerate() {
+        assert_eq!(t == 'K', i % 24 == 0, "keyframe every 24 frames: {types}");
+    }
+    // A still desktop may need less; accuracy is tested with noise in luhave-media.
+    assert!(a.bitrate < 12e6 * 1.2, "bitrate {}", a.bitrate);
+    assert_eq!(errors, "");
+
+    // H.264 Main without B-frames; a higher QP must give a much smaller file.
+    let mut sizes = Vec::new();
+    for qp in [18, 40] {
+        let (mut p, backend) = hw_profile("recording-high-1080p60", RateControl::Cqp { qp });
+        p.video.resolution = Resolution::Native;
+        p.video.fps = 30;
+        p.video.advanced.b_frames = Some(0);
+        p.video.advanced.profile = Some("main".into());
+        let f = record(p, backend, "luhave-test-settings-cqp.mp4", 3);
+        let (a, (profile, _, reorder, types)) = (probe(&f), video_details(&f));
+        cleanup(&[&f]);
+        let display = luhave_engine::primary_display_size().unwrap();
+        assert_eq!(
+            (a.width as u32, a.height as u32),
+            (display.0 & !1, display.1 & !1)
+        );
+        assert_eq!(
+            (a.rate.as_str(), profile.as_str(), reorder),
+            ("30/1", "Main", 0)
+        );
+        assert!(!types.contains('B'), "{types}");
+        println!("QP {qp}: {} kbps", a.bitrate / 1000.0);
+        sizes.push(a.bitrate);
+    }
+    assert!(sizes[0] > sizes[1] * 1.5, "QP has an effect: {sizes:?}");
 }

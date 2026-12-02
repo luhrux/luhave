@@ -19,7 +19,8 @@ use crate::packet::{StreamKey, TimedPacket};
 use crate::sinks::{SharedSink, lock_sink};
 use crate::{EngineError, Result};
 
-/// GPU surfaces a lane may hold at once (latest + repeated + in-flight).
+/// GPU surfaces a lane may hold at once (latest + repeated + in-flight), on top of the frames
+/// the encoder keeps for lookahead and B-frames.
 const MAX_IN_FLIGHT: u32 = 16;
 
 pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -148,13 +149,16 @@ impl Lane {
             Resolution::Native => (display.0 & !1, display.1 & !1),
             Resolution::Fixed { width, height } => (width, height),
         };
+        let held = u32::from(v.advanced.lookahead_frames.unwrap_or(0))
+            + u32::from(v.advanced.b_frames.unwrap_or(0));
+        let max_in_flight = MAX_IN_FLIGHT + held;
         // SAFETY: owned device reference; the device is multithread-protected.
         let frames = unsafe {
             D3d11Frames::new(
                 device.new_raw_device_ref(),
                 out_size.0,
                 out_size.1,
-                MAX_IN_FLIGHT,
+                max_in_flight,
             )
         }?;
         let encoder = HwVideoEncoder::new(

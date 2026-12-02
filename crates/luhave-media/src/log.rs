@@ -15,6 +15,22 @@ thread_local! {
     static FIRST_ERROR: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
+thread_local! {
+    /// While `Some`, warnings logged on this thread are collected (see `setup::check_settings`).
+    static WARNINGS: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
+}
+
+pub(crate) fn start_collecting_warnings() {
+    WARNINGS.with(|w| *w.borrow_mut() = Some(Vec::new()));
+}
+
+/// Stop collecting and return the distinct warnings logged on this thread.
+pub(crate) fn take_warnings() -> Vec<String> {
+    let mut v = WARNINGS.with(|w| w.borrow_mut().take()).unwrap_or_default();
+    v.dedup();
+    v
+}
+
 /// Clear the captured error for the current thread.
 pub(crate) fn clear_first_error() {
     FIRST_ERROR.with(|e| e.borrow_mut().take());
@@ -71,6 +87,12 @@ unsafe extern "C" fn log_callback(
         });
         tracing::error!(target: "ffmpeg", "{line}");
     } else {
+        WARNINGS.with(|w| {
+            if let Some(list) = w.borrow_mut().as_mut() {
+                let msg = line.split_once("] ").map_or(line, |(_, m)| m);
+                list.push(msg.trim().to_owned());
+            }
+        });
         tracing::warn!(target: "ffmpeg", "{line}");
     }
 }

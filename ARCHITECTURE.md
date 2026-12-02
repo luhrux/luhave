@@ -105,7 +105,7 @@ Known Tauri limitations, which are documented and handled:
   through `ffmpeg-sys-next` raw bindings wrapped in a small safe layer of our own.
   One API reaches NVENC, AMF, QSV (oneVPL), VAAPI and software encoders. Exact
   encoder parameters (rc mode, bitrate, maxrate, GOP, B-frames, lookahead, AQ,
-  profile, level) are set through AVOptions and read back for verification.
+  profile, level) are set in one place (2.2.1b).
 - **Zero-copy GPU path (Windows):** WGC texture → D3D11 Video Processor (scale +
   BGRA→NV12/P010 on the GPU) → `AV_PIX_FMT_D3D11` hw frame → NVENC/AMF/QSV.
   No CPU readback in the hot path.
@@ -139,6 +139,18 @@ Why not the alternatives:
 - `ProbeReport::resolve(codec, choice)`: `Auto` takes the first available backend in
   NVENC > AMF > QSV > VA-API > software. An explicit choice is used only if available,
   otherwise it is reported as unavailable and **never substituted**.
+
+### 2.2.1b Applying and checking profiles (implemented)
+- `setup::configure` is the only code that writes a profile's video settings into an encoder. Both
+  recording (`HwVideoEncoder`) and the profile check (`setup::check_settings`) call it, so "works on
+  this computer" in the editor means the parameters used for recording. The check feeds frames from
+  system memory instead of GPU textures; that is the only difference.
+- A setting the encoder cannot honour is an error with an explanation, never dropped. This includes
+  settings FFmpeg accepts and then ignores: a minimum bitrate, NVENC CQ 0 (means "automatic") and the
+  lossless tune (overrides the rate control).
+- Lookahead and B-frames make the encoder hold on to frames, so a lane's surface limit grows by both.
+- The editor works on a draft. Autosaving would restart the replay buffer on every keystroke.
+- Import/export dialogs are opened by Rust commands, so the web view has no file access of its own.
 
 ### 2.2.2 Recording pipeline (implemented, Windows)
 

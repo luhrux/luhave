@@ -3,8 +3,8 @@
 A low-overhead game clipping and recording app, written in Rust.
 
 > **Status: pre-alpha, Windows only.** Working: instant replay, recording, NVIDIA hardware encoding,
-> system and microphone audio, global hotkeys, and a clip library with a player and lossless trimming.
-> Not yet: game detection, a profile editor, screenshots, and Linux. AMD and Intel encoders are
+> system and microphone audio, global hotkeys, a recording profile editor, and a clip library with a player and lossless trimming.
+> Not yet: game detection, screenshots, and Linux. AMD and Intel encoders are
 > written but untested. See [TODO.md](TODO.md) for progress and [ARCHITECTURE.md](ARCHITECTURE.md) for design.
 
 ## For users

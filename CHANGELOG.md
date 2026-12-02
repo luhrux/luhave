@@ -3,6 +3,19 @@
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+### Added — Phase 5 (recording profiles)
+- Profile editor: codec, encoder, resolution, frame rate, rate control, exact bitrates, quality presets,
+  audio bitrate, file-size estimates and advanced encoder options. Only options the encoder has are shown.
+- Every edit is tested with a real encode, and the editor says whether the settings work on this computer,
+  how fast, or why not.
+- Create, duplicate, rename, delete, import and export profiles.
+- Lookahead, spatial and temporal adaptive quantization and codec level now take effect (refused before).
+### Fixed
+- Constant quality (CQ) without a bitrate limit was silently limited by NVENC, to about 18 Mbps for HEVC 1080p60.
+### Changed
+- Profiles with a minimum bitrate, 44.1 kHz audio or an AAC bitrate above 576 kbps are rejected with an
+  explanation. These values were silently ignored before.
+
 ### Added — Phase 11 (Windows packages)
 - Windows installer (no admin rights, nothing else to install) and portable zip, built by
   `scripts/package-windows.ps1`, with third-party license notices.

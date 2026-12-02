@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { api, errorMessage, type DurationEstimate, type RecordingProfile, type Settings } from "../lib/api";
+  import type { RecordingProfile, Settings } from "../lib/api";
   import { app } from "../lib/state.svelte";
-  import { formatBytes, formatMbps, formatSeconds } from "../lib/format";
+  import { formatBytes, formatSeconds, rcSummary, videoSummary } from "../lib/format";
   import PageHeader from "../lib/PageHeader.svelte";
-  import NotYet from "../lib/NotYet.svelte";
+  import ProfileList from "../lib/ProfileList.svelte";
+  import SizeEstimates from "../lib/SizeEstimates.svelte";
   import RecordControl from "../lib/RecordControl.svelte";
   import ReplayControl from "../lib/ReplayControl.svelte";
   import AudioSettings from "../lib/AudioSettings.svelte";
@@ -41,46 +42,10 @@
   });
   const capBytes = $derived(s.replay.max_memory_mb * 1024 * 1024);
 
-  let estimates = $state<DurationEstimate[]>([]);
-  let estimateError = $state<string | null>(null);
-  $effect(() => {
-    const p = recordProfile;
-    const tracks = audioTracks;
-    if (!p) return;
-    api.sizeEstimates($state.snapshot(p) as RecordingProfile, tracks).then(
-      (r) => ((estimates = r), (estimateError = null)),
-      (e) => (estimateError = errorMessage(e)),
-    );
-  });
-
   function setDuration(secs: number) {
     customDuration = false;
     s.replay.duration_secs = secs;
     app.scheduleSave();
-  }
-
-  function rcSummary(p: RecordingProfile | undefined): string {
-    if (!p) return "—";
-    const rc = p.video.rate_control;
-    switch (rc.mode) {
-      case "cbr":
-        return `CBR · ${formatMbps(rc.bitrate_kbps)}`;
-      case "vbr":
-        return `VBR · ${formatMbps(rc.target_kbps)} target, ${formatMbps(rc.max_kbps)} max`;
-      case "cqp":
-        return `CQP · QP ${rc.qp}`;
-      case "cq":
-        return `CQ · quality ${rc.quality}${rc.max_kbps ? `, ${formatMbps(rc.max_kbps)} cap` : ""}`;
-      case "crf":
-        return `CRF · ${rc.crf}`;
-    }
-  }
-
-  function videoSummary(p: RecordingProfile | undefined): string {
-    if (!p) return "—";
-    const v = p.video;
-    const res = v.resolution.kind === "native" ? "Native resolution" : `${v.resolution.width}×${v.resolution.height}`;
-    return `${res} · ${v.fps} FPS · ${v.codec.toUpperCase()} · encoder: ${v.encoder}`;
   }
 </script>
 
@@ -162,31 +127,7 @@
         {#each s.profiles as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
       </select>
     </div>
-    <div class="estimates">
-      <h3>Estimated file size</h3>
-      <p class="hint faint">
-        Based on {recordProfile?.video.rate_control.mode === "vbr" ? "the VBR target bitrate. VBR files vary with scene complexity" : "the configured bitrate"},
-        with {audioTracks} audio track{audioTracks === 1 ? "" : "s"} at {recordProfile?.audio.bitrate_kbps ?? 0} kbps each.
-      </p>
-      {#if estimateError}
-        <p class="field-error">{estimateError}</p>
-      {:else}
-        <table class="plain">
-          <tbody>
-            {#each estimates as e (e.seconds)}
-              <tr>
-                <td class="muted">{formatSeconds(e.seconds)}</td>
-                <td>
-                  {#if e.estimate.kind === "approx"}≈ {formatBytes(e.estimate.bytes)}
-                  {:else if e.estimate.kind === "at_most"}up to {formatBytes(e.estimate.bytes)}
-                  {:else}<span class="faint">Varies with content (quality-based mode)</span>{/if}
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      {/if}
-    </div>
+    {#if recordProfile}<div class="estimates"><SizeEstimates profile={recordProfile} tracks={audioTracks} /></div>{/if}
   </section>
 
   <section class="card">
@@ -194,7 +135,9 @@
     <AudioSettings />
   </section>
 
-  <NotYet phase={5} what="Profile editor: codec, encoder, bitrate (Mbps), rate-control mode, presets and advanced encoder options, plus create, duplicate, import and export of profiles." />
+  <section class="card">
+    <ProfileList tracks={audioTracks} />
+  </section>
 </div>
 
 <style>
@@ -215,9 +158,6 @@
   }
   .estimates {
     margin-top: var(--space-3);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
   }
   .hint {
     font-size: var(--fs-s);

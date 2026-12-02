@@ -90,8 +90,6 @@ pub struct RcParams {
     pub bit_rate: i64,
     /// `AVCodecContext.rc_max_rate` (bits/s); 0 = unset.
     pub max_rate: i64,
-    /// `AVCodecContext.rc_min_rate` (bits/s); 0 = unset.
-    pub min_rate: i64,
     /// `AVCodecContext.rc_buffer_size` (bits); 0 = unset.
     pub buffer_size: i32,
     /// `AVCodecContext.global_quality`; `None` = unset.
@@ -106,6 +104,16 @@ fn kbps(v: u32) -> i64 {
     i64::from(v) * 1000
 }
 
+/// Valid quantizer/quality values. A CQ of 0 means "automatic" to NVENC, so it is excluded.
+pub fn quality_range(codec: VideoCodec, rc: &RateControl) -> std::ops::RangeInclusive<u8> {
+    let start = u8::from(matches!(rc, RateControl::Cq { .. }));
+    match (codec, rc) {
+        (VideoCodec::Av1, RateControl::Cqp { .. }) => start..=255,
+        (VideoCodec::Av1, _) => start..=63,
+        _ => start..=51,
+    }
+}
+
 /// Translate a rate-control setting for a backend. `Err` explains why the mode does not
 /// exist for that encoder family. A successful mapping still has to pass the probe.
 pub fn rate_control_params(
@@ -115,6 +123,28 @@ pub fn rate_control_params(
 ) -> Result<RcParams, String> {
     let mut p = RcParams::default();
     let unsupported = |what: &str| Err(format!("{} does not offer {what}", backend.display_name()));
+    if let RateControl::Vbr {
+        min_kbps: Some(_), ..
+    } = rc
+    {
+        // FFmpeg's hardware encoders ignore a minimum; accepting it would drop it silently.
+        return unsupported("a minimum bitrate");
+    }
+    if let RateControl::Cqp { qp: q }
+    | RateControl::Cq { quality: q, .. }
+    | RateControl::Crf { crf: q } = *rc
+    {
+        let range = quality_range(codec, rc);
+        if !range.contains(&q) {
+            return Err(format!(
+                "{} needs a value from {} to {} for {}",
+                rc.mode_name().to_uppercase(),
+                range.start(),
+                range.end(),
+                crate::probe::codec_name(codec)
+            ));
+        }
+    }
     match (backend, *rc) {
         // ---- NVIDIA NVENC ---------------------------------------------------------
         (Backend::Nvenc, RateControl::Cbr { bitrate_kbps }) => {
@@ -128,12 +158,11 @@ pub fn rate_control_params(
             RateControl::Vbr {
                 target_kbps,
                 max_kbps,
-                min_kbps,
+                ..
             },
         ) => {
             p.bit_rate = kbps(target_kbps);
             p.max_rate = kbps(max_kbps);
-            p.min_rate = min_kbps.map(kbps).unwrap_or(0);
             p.options.push(("rc", "vbr".into()));
         }
         (Backend::Nvenc, RateControl::Cqp { qp }) => {
@@ -144,7 +173,15 @@ pub fn rate_control_params(
             // NVENC "constant quality" = VBR with a CQ target and no average bitrate.
             p.options.push(("rc", "vbr".into()));
             p.options.push(("cq", quality.to_string()));
-            p.max_rate = max_kbps.map(kbps).unwrap_or(0);
+            // Without a maximum NVENC limits the bitrate to its automatic level by itself
+            // (measured: about 18 Mbps for HEVC 1080p60). "No cap" has to mean none, so ask for
+            // the most these codecs' highest level allows. Not verified for AV1 (no hardware).
+            let no_cap = if codec == VideoCodec::Av1 {
+                0
+            } else {
+                800_000_000
+            };
+            p.max_rate = max_kbps.map(kbps).unwrap_or(no_cap);
         }
         (Backend::Nvenc, RateControl::Crf { .. }) => return unsupported("CRF (use CQ instead)"),
 
@@ -159,12 +196,11 @@ pub fn rate_control_params(
             RateControl::Vbr {
                 target_kbps,
                 max_kbps,
-                min_kbps,
+                ..
             },
         ) => {
             p.bit_rate = kbps(target_kbps);
             p.max_rate = kbps(max_kbps);
-            p.min_rate = min_kbps.map(kbps).unwrap_or(0);
             p.options.push(("rc", "vbr_peak".into()));
         }
         (Backend::Amf, RateControl::Cqp { qp }) => {
@@ -193,12 +229,11 @@ pub fn rate_control_params(
             RateControl::Vbr {
                 target_kbps,
                 max_kbps,
-                min_kbps,
+                ..
             },
         ) => {
             p.bit_rate = kbps(target_kbps);
             p.max_rate = kbps(max_kbps);
-            p.min_rate = min_kbps.map(kbps).unwrap_or(0);
         }
         (Backend::Qsv, RateControl::Cqp { qp }) => {
             p.qscale_flag = true;

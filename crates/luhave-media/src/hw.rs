@@ -10,11 +10,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use ffmpeg_sys_next as ff;
-use luhave_settings::{AdvancedVideo, RateControl, VideoCodec};
 
-use crate::encoders::{Backend, ffmpeg_encoder_name, rate_control_params};
+use crate::encoders::{Backend, ffmpeg_encoder_name};
 use crate::error::{MediaError, Result, check, ff_err};
-use crate::ffi::{CodecContext, Dict, Frame, Packet};
+use crate::ffi::{CodecContext, Frame, Packet};
+use crate::setup::{NO_SOFTWARE, configure, open};
 
 /// `D3D11_BIND_RENDER_TARGET`: the GPU video processor writes into pool surfaces.
 const D3D11_BIND_RENDER_TARGET: u32 = 0x20;
@@ -212,18 +212,8 @@ impl HwFrame {
     }
 }
 
-/// Encoder configuration, taken from a recording profile.
-#[derive(Debug, Clone)]
-pub struct VideoEncoderSettings {
-    pub codec: VideoCodec,
-    pub backend: Backend,
-    pub fps: u32,
-    pub rate_control: RateControl,
-    pub keyframe_interval_ms: u32,
-    pub advanced: AdvancedVideo,
-}
-
 pub use crate::packet::{EncodedPacket, StreamParams};
+pub use crate::setup::VideoEncoderSettings;
 
 pub struct HwVideoEncoder {
     pub(crate) ctx: CodecContext,
@@ -239,31 +229,13 @@ impl HwVideoEncoder {
     /// the call fails; nothing is silently dropped.
     pub fn new(s: &VideoEncoderSettings, frames: &D3d11Frames) -> Result<Self> {
         if !s.backend.is_hardware() {
-            return Err(MediaError::Unsupported(
-                "Software encoding from GPU capture needs a GPU→CPU readback path, which is not implemented yet. Choose a hardware encoder.".into(),
-            ));
+            return Err(MediaError::Unsupported(NO_SOFTWARE.into()));
         }
         if s.backend == Backend::Vaapi {
             return Err(MediaError::Unsupported("VA-API is Linux-only".into()));
         }
         let name = ffmpeg_encoder_name(s.codec, s.backend)
             .map_err(|e| MediaError::Unsupported(e.into()))?;
-        let rc = rate_control_params(s.backend, s.codec, &s.rate_control)
-            .map_err(MediaError::Unsupported)?;
-        for (field, set) in [
-            ("lookahead", s.advanced.lookahead_frames.is_some()),
-            ("spatial AQ", s.advanced.spatial_aq.is_some()),
-            ("temporal AQ", s.advanced.temporal_aq.is_some()),
-            ("psycho-visual tuning", s.advanced.psy_tuning.is_some()),
-            ("codec level", s.advanced.level.is_some()),
-        ] {
-            if set {
-                return Err(MediaError::Unsupported(format!(
-                    "The advanced option \"{field}\" is not applied by this version yet; clear it to record."
-                )));
-            }
-        }
-
         let cname = std::ffi::CString::new(name)
             .map_err(|_| MediaError::Unsupported("bad encoder name".into()))?;
         // SAFETY: valid C string.
@@ -280,71 +252,11 @@ impl HwVideoEncoder {
         let fps = s.fps.max(1);
         // SAFETY: c is a fresh context we own; frames.frames is a valid frames context.
         unsafe {
-            (*c).width = w as i32;
-            (*c).height = h as i32;
-            (*c).time_base = ff::AVRational {
-                num: 1,
-                den: fps as i32,
-            };
-            (*c).framerate = ff::AVRational {
-                num: fps as i32,
-                den: 1,
-            };
+            let opts = configure(c, s, (w, h))?;
             (*c).pix_fmt = ff::AVPixelFormat::AV_PIX_FMT_D3D11;
             (*c).sw_pix_fmt = ff::AVPixelFormat::AV_PIX_FMT_NV12;
             (*c).hw_frames_ctx = ff::av_buffer_ref(frames.frames);
-            (*c).gop_size =
-                (u64::from(fps) * u64::from(s.keyframe_interval_ms) / 1000).max(1) as i32;
-            if let Some(b) = s.advanced.b_frames {
-                (*c).max_b_frames = i32::from(b);
-            }
-            (*c).flags |= ff::AV_CODEC_FLAG_GLOBAL_HEADER as i32; // MP4 needs out-of-band headers
-            (*c).colorspace = ff::AVColorSpace::AVCOL_SPC_BT709;
-            (*c).color_primaries = ff::AVColorPrimaries::AVCOL_PRI_BT709;
-            (*c).color_trc = ff::AVColorTransferCharacteristic::AVCOL_TRC_BT709;
-            (*c).color_range = ff::AVColorRange::AVCOL_RANGE_MPEG;
-            (*c).bit_rate = rc.bit_rate;
-            (*c).rc_max_rate = rc.max_rate;
-            (*c).rc_min_rate = rc.min_rate;
-            (*c).rc_buffer_size = rc.buffer_size;
-            if let Some(q) = rc.global_quality {
-                (*c).global_quality = q;
-            }
-            if rc.qscale_flag {
-                (*c).flags |= ff::AV_CODEC_FLAG_QSCALE as i32;
-            }
-        }
-        let mut opts = Dict::new();
-        let opt_err = |e: String| MediaError::Unsupported(e);
-        for (k, v) in &rc.options {
-            opts.set(k, v).map_err(opt_err)?;
-        }
-        let a = &s.advanced;
-        let preset_key = if s.backend == Backend::Amf {
-            "quality"
-        } else {
-            "preset"
-        };
-        for (k, v) in [
-            (preset_key, &a.preset),
-            ("tune", &a.tune),
-            ("profile", &a.profile),
-            ("multipass", &a.multipass),
-        ] {
-            if let Some(v) = v {
-                opts.set(k, v).map_err(opt_err)?;
-            }
-        }
-        // SAFETY: valid context/codec/dictionary.
-        check("opening the video encoder", unsafe {
-            ff::avcodec_open2(c, enc, &mut opts.0)
-        })?;
-        let leftover = opts.keys();
-        if !leftover.is_empty() {
-            return Err(MediaError::Unsupported(format!(
-                "{name} did not accept: {}",
-                leftover.join(", ")
-            )));
+            open(c, enc, name, opts)?;
         }
         tracing::info!(
             encoder = name,

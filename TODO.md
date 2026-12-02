@@ -7,12 +7,11 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested · `[?]`
    sidebar stays hidden until then.
 
 1. Fresh checkout: `powershell -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1` (pinned, SHA-256 verified).
-2. Build packages: `powershell -ExecutionPolicy Bypass -File scriptspackage-windows.ps1` → `dist`.
+2. Build packages: `powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1` → `dist`.
    Before publishing: see the release blockers in Phase 11.
 3. Verify hotkeys and capture inside real fullscreen games (incl. ones running as administrator).
 4. Precise A/V sync test with a known visual + audio event in the captured content.
-5. Phase 5 profile editor UI.
-6. Pause/resume.
+5. Pause/resume.
 
 Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-capture -p luhave-engine`
 (optional `LUHAVE_TEST_OUT=<dir>` for the test recording). Without the variable they pass trivially.
@@ -56,7 +55,7 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [x] FFmpeg log output routed into tracing (`ffmpeg` target)
 - [ ] VA-API probe (needs hw frame contexts; with Linux capture)
 - [ ] SVT-AV1 prints its own banner/warnings to stdout (library-internal; invisible in release builds)
-- [ ] Verify applied rc mode/bitrate in output metadata (Phase 5 read-back)
+- [x] Applied settings verified in the output (see Phase 5)
 - [x] WGC display capture → D3D11 texture (`luhave-capture`): cursor option, borderless on Win11,
       MinUpdateInterval when supported, pool recreate on resolution change. Test: 46 frames/1.5 s, sizes + timestamps OK
 - [ ] WGC window/game capture (per-window item)
@@ -66,7 +65,7 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [x] D3D11 hw frames → NVENC H.264: verified end to end (4 s, 240/240 frames, 60/1, 20.0 Mbps CBR, bt709/tv,
       decoded frame visually checked). Frame pool: on-demand textures with an in-flight cap
       (NV12 render-target texture *arrays* are rejected by the driver with E_INVALIDARG)
-- [?] HEVC NVENC recording (encoder probe OK; not yet recorded end to end)
+- [x] HEVC NVENC recording: verified end to end (`profile_settings_reach_the_file`, and in the app)
 - [?] AMF / QSV paths (no hardware available)
 - [ ] Software fallback recording (OpenH264 / SVT-AV1) needs a GPU→CPU readback path
 - [x] Constant-frame-rate pacer (repeat unchanged frames by reference, skip ticks if behind; all counted)
@@ -101,9 +100,21 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 
 ## Phase 5 — Recording configuration
 - [x] Data model: bitrate (kbps exact), rc modes, presets, advanced options, size estimates, profiles import/export
-- [ ] Profile editor UI (Mbps inputs + slider, rc-mode explanations, advanced section)
-- [ ] Capability-aware options (only show what the active encoder supports; explain unavailable modes)
-- [ ] Encoder parameter read-back + `ffprobe` verification tests
+- [x] Profile editor on the Recording page: create, duplicate, rename, delete (not while in use), import, export;
+      exact Mbps inputs + sliders, rate-control explanations, quality presets that follow size/FPS/codec,
+      size estimates, Advanced section. Edits are a draft until saved (saving restarts the replay buffer)
+- [x] Capability-aware options: only what the resolved encoder offers; unavailable codecs, modes and options explained
+- [x] Live check: opens a real encoder session with exactly the draft's settings, encodes up to 120 frames and
+      shows the encoder's own error or warnings, or the measured speed (warns when slower than the frame rate)
+- [x] Advanced options applied by one shared function (`setup::configure`) used by the check and by recording:
+      preset, tune, multipass, profile, level, B-frames, lookahead, spatial/temporal AQ
+- [x] Verified on NVENC: every option accepted for H.264 and HEVC; recorded files checked with ffprobe for codec,
+      size, FPS, profile, level, B-frames, keyframe spacing, QP effect; bitrates measured with noise frames
+- [?] AMF and Quick Sync options: names checked against the bundled FFmpeg, never run on real hardware
+- [ ] Minimum bitrate and psycho-visual tuning: refused with an explanation, because no supported hardware
+      encoder honours them through FFmpeg
+- [ ] Check runs with frames from system memory; D3D11 input is only exercised by real recordings
+- [ ] Opus audio
 
 ## Phase 6 — Audio & hotkeys
 - [x] WASAPI shared-mode capture (`luhave-audio`): system loopback + default microphone, converted by

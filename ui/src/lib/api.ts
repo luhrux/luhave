@@ -192,9 +192,32 @@ export interface EncoderProbe {
   tunes: string[];
   profiles: string[];
   multipass: string[];
+  levels: string[];
+  advanced: { lookahead: boolean; spatial_aq: boolean; temporal_aq: boolean };
   pixel_formats: string[];
   probe_ms: number;
 }
+
+export interface ProfileHints {
+  width: number;
+  height: number;
+  presets: { preset: QualityPreset; rate_control: RateControl }[];
+  cqp: [number, number];
+  cq: [number, number];
+  crf: [number, number];
+}
+
+export type ProfileCheck =
+  | { state: "invalid"; issues: ValidationIssue[] }
+  | { state: "waiting" }
+  | { state: "failed"; backend: Backend | null; reason: string }
+  | {
+      state: "works";
+      backend: Backend;
+      width: number;
+      height: number;
+      result: { encoder: string; speed_fps: number; warnings: string[] };
+    };
 
 export interface ProbeReport {
   ffmpeg_version: string;
@@ -310,6 +333,11 @@ export const api = {
   listClips: (query: ClipQuery) => invoke<ClipPage>("list_clips", { query }),
   sizeEstimates: (profile: RecordingProfile, audioTracks: number) =>
     invoke<DurationEstimate[]>("size_estimates", { profile, audioTracks }),
+  checkProfile: (profile: RecordingProfile) => invoke<ProfileCheck>("check_profile", { profile }),
+  profileHints: (video: RecordingProfile["video"]) => invoke<ProfileHints>("profile_hints", { video }),
+  /** Both open a native file dialog; null when cancelled. */
+  exportProfile: (profile: RecordingProfile) => invoke<string | null>("export_profile", { profile }),
+  importProfile: () => invoke<RecordingProfile | null>("import_profile"),
   openFolder: (kind: "logs" | "data" | "clips" | "screenshots") => invoke<void>("open_folder", { kind }),
   openSupportPage: () => invoke<void>("open_support_page"),
   openClip: (id: number) => invoke<{ clip: Clip; file_exists: boolean }>("open_clip", { id }),

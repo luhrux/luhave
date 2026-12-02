@@ -60,6 +60,15 @@ class AppState {
     this.#timer = setTimeout(() => void this.#save(), 300);
   }
 
+  /** Save immediately. False if it failed; see `issues` and `saveError`. */
+  async saveNow(): Promise<boolean> {
+    clearTimeout(this.#timer);
+    // Let a save that is already running (with older values) finish first.
+    while (this.saveStatus === "saving") await new Promise((r) => setTimeout(r, 20));
+    await this.#save();
+    return this.saveStatus === "saved";
+  }
+
   async #save() {
     if (!this.settings) return;
     if (this.saveStatus === "saving") {

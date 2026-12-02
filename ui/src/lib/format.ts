@@ -1,3 +1,5 @@
+import { BACKEND_NAMES, CODEC_NAMES, type RecordingProfile } from "./api";
+
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "—";
   const units = ["B", "KB", "MB", "GB", "TB"];
@@ -42,4 +44,28 @@ export function formatTimecode(secs: number): string {
   const m = Math.floor(cs / 6000) % 60;
   const s = ((cs % 6000) / 100).toFixed(2).padStart(5, "0");
   return h > 0 ? `${h}:${m.toString().padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+
+export function rcSummary(p: RecordingProfile | undefined): string {
+  if (!p) return "—";
+  const rc = p.video.rate_control;
+  switch (rc.mode) {
+    case "cbr":
+      return `CBR · ${formatMbps(rc.bitrate_kbps)}`;
+    case "vbr":
+      return `VBR · ${formatMbps(rc.target_kbps)} target, ${formatMbps(rc.max_kbps)} max`;
+    case "cqp":
+      return `CQP · QP ${rc.qp}`;
+    case "cq":
+      return `CQ · quality ${rc.quality}${rc.max_kbps ? `, ${formatMbps(rc.max_kbps)} cap` : ""}`;
+    case "crf":
+      return `CRF · ${rc.crf}`;
+  }
+}
+
+export function videoSummary(p: RecordingProfile | undefined): string {
+  if (!p) return "—";
+  const v = p.video;
+  const res = v.resolution.kind === "native" ? "Display resolution" : `${v.resolution.width}×${v.resolution.height}`;
+  return `${res} · ${v.fps} FPS · ${CODEC_NAMES[v.codec]} · encoder: ${v.encoder === "auto" ? "automatic" : BACKEND_NAMES[v.encoder]}`;
 }

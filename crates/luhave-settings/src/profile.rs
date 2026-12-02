@@ -236,7 +236,10 @@ pub fn preset_rate_control(
             min_kbps: None,
         },
         // Near-lossless: very low constant QP. Encoder support is checked by the probe.
-        None => RateControl::Cqp { qp: 16 },
+        // AV1 quantizers run 0–255 instead of 0–51.
+        None => RateControl::Cqp {
+            qp: if codec == VideoCodec::Av1 { 60 } else { 16 },
+        },
     }
 }
 
