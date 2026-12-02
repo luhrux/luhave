@@ -4,6 +4,15 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-02 (early test version)
+### Fixed
+- A recording or replay started while nothing moved on the screen stayed empty until something changed.
+### Changed
+- Luhave now ships its own, smaller FFmpeg build (LGPL 2.1), with its source published next to it. The
+  downloads are less than half the size.
+- The notices contain the license text of everything inside the FFmpeg files.
+- Software H.264 is now Windows' own encoder instead of OpenH264. Recording still needs a graphics card encoder.
+
 ## [0.1.2] - 2026-12-02 (early test version)
 ### Added
 - "Help me buy a fursuit" button at the bottom of the sidebar. It opens the Ko-fi page in your browser and can

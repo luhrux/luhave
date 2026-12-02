@@ -45,7 +45,7 @@ fn ffmpeg() -> PathBuf {
         .join(exe)
 }
 
-/// 6 s, 30 fps test pattern, H.264 (OpenH264), fragmented every keyframe (1 s).
+/// 6 s, 30 fps test pattern, H.264 (Windows encoder), fragmented every keyframe (1 s).
 fn make_fragmented(path: &Path) {
     let st = Command::new(ffmpeg())
         .args([
@@ -59,7 +59,7 @@ fn make_fragmented(path: &Path) {
             "-t",
             "6",
         ])
-        .args(["-c:v", "libopenh264", "-b:v", "2M", "-g", "30"])
+        .args(["-c:v", "h264_mf", "-b:v", "2M", "-g", "30"])
         .args(["-movflags", "frag_keyframe+empty_moov+default_base_moof"])
         .arg(path)
         .status()

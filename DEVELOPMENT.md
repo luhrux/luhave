@@ -34,7 +34,7 @@ powershell -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1
 npm --prefix ui install
 ```
 
-The first command downloads the pinned LGPL FFmpeg SDK (~80 MB) into `third_party/ffmpeg/sdk` and
+The first command downloads the FFmpeg that Luhave ships (~19 MB) into `third_party/ffmpeg/sdk` and
 verifies its checksum.
 
 ```powershell
@@ -65,6 +65,20 @@ Writes the installer and the portable zip into `dist`:
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1
 ```
+
+### Rebuild FFmpeg
+
+Only needed to change or update the bundled FFmpeg. `scripts/build-ffmpeg.sh` runs as root on a throwaway
+Ubuntu 24.04 (for example a separate WSL distribution) and writes two archives into the given folder:
+
+```bash
+bash scripts/build-ffmpeg.sh target/ffmpeg-build
+```
+
+1. Raise the version in `build-ffmpeg.sh` before building. Published archives are never replaced.
+2. Put the new version and the checksum of the `win64.zip` into `scripts/fetch-ffmpeg.ps1`.
+3. Publish **both** archives as the release `ffmpeg-<version>` before the next Luhave release. The license
+   requires the source to be available next to the binaries.
 
 ### Support button
 

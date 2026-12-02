@@ -192,6 +192,10 @@ luhave-muxer thread
   lanes read-lock and per-lane locks.
 - Sinks that fail are detached and their error is reported when they are stopped.
 
+- Windows sends the current picture once when a capture starts, then only when the screen changes. So the capture
+  is started (or replaced without a gap) *after* a new lane is connected. Otherwise that lane would record nothing
+  on a still screen.
+
 ### 2.2.2c Audio (implemented, Windows)
 
 ```
@@ -356,29 +360,24 @@ Audio sources (game/process loopback, system loopback, mic) — one thread each
 
 ### 2.10 Licensing and redistribution (must hold for every release)
 
-- Ship an **LGPL build of FFmpeg as shared libraries** (DLL/.so), dynamically linked
-  and user-replaceable, with source offer and attribution. The pinned BtbN build is
-  configured with `--enable-version3`, so it is **LGPL-3.0-or-later**. That is compatible
-  with MIT/Apache app code when FFmpeg ships as separate, replaceable shared libraries.
-  `luhave-media` has a test that fails if the loaded FFmpeg is not LGPL or contains x264/x265.
-- Pinned build: BtbN `n9.1-7-gb19b76de55` win64 lgpl-shared, verified by SHA-256 in
-  `scripts/fetch-ffmpeg.ps1`. BtbN deletes old autobuilds, so the archive must be mirrored
-  under our control before the first release.
-- The OpenH264 inside this build is compiled from source. Cisco's patent license covers only
-  Cisco's own prebuilt binary, so the software H.264 fallback must switch to Cisco's binary,
-  downloaded on first use, before public release. This is tracked in TODO.md. That build includes NVENC (nv-codec-headers,
-  MIT), AMF (MIT headers), oneVPL/QSV (MIT), VAAPI (system), SVT-AV1 (BSD), and
-  Opus/AAC (native FFmpeg encoders).
-- **x264/x265 are GPL.** Bundling them would make the whole distributed app GPL.
-  The default software H.264 fallback is therefore **OpenH264** (BSD), and AV1
-  uses SVT-AV1.
-  - **Decided 2026-12-01: Luhave is dual-licensed MIT OR Apache-2.0.** x264/x265
-    are therefore never bundled or linked, and every redistributed dependency must be
-    compatible with permissive licensing (LGPL only via dynamic linking).
-- Patents: hardware H.264/HEVC encoding is licensed through the GPU vendor driver.
-  OpenH264's patent coverage applies only to Cisco's prebuilt binary, so the
-  software H.264 fallback follows Cisco's binary-distribution terms. This must be
-  reviewed before the first public release.
+- FFmpeg ships as **separate, replaceable DLLs** under the LGPL 2.1 or later, dynamically linked. That is
+  compatible with MIT/Apache app code. `luhave-media` has a test that fails if the loaded FFmpeg is not LGPL or
+  contains x264, x265 or OpenH264.
+- **Own build** (`n9.1-luhave1`, made by `scripts/build-ffmpeg.sh`, verified by SHA-256 in
+  `scripts/fetch-ffmpeg.ps1`). It replaced BtbN's ready-made build, which contained about 90 libraries whose license
+  texts and sources we could not supply completely, and whose archives get deleted. Ours contains FFmpeg, the NVENC,
+  AMF and oneVPL interfaces (MIT), SVT-AV1 and dav1d (BSD) and zlib. AAC is FFmpeg's own encoder.
+- The binaries and their **complete source** are published together as the release `ffmpeg-<version>` of this
+  repository. A Luhave release must never go out before the FFmpeg release it names.
+- `THIRD_PARTY_NOTICES.txt` contains the license text of everything inside the DLLs. `third-party-notices.mjs`
+  stops the packaging if a text is missing or an unknown library was added.
+- **Decided 2026-12-01: Luhave is dual-licensed MIT OR Apache-2.0.** x264/x265 are GPL and are therefore never
+  bundled or linked. Every redistributed dependency must be compatible with permissive licensing (LGPL only via
+  dynamic linking).
+- Patents: Luhave ships no H.264 or HEVC video encoder of its own. Hardware encoders belong to the GPU driver, and
+  software H.264 uses the encoder that is part of Windows (`h264_mf`). OpenH264 was dropped because Cisco's patent
+  coverage applies only to Cisco's own binary. FFmpeg's built-in decoders and AAC encoder are included; patent rules
+  differ by country, and nobody with legal training has reviewed this.
 - WebView2: Evergreen runtime. The installer embeds the bootstrapper for Windows 10
   machines that lack it.
 

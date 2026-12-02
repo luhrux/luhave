@@ -73,7 +73,8 @@ pub fn ffmpeg_encoder_name(
         (H264, Vaapi) => "h264_vaapi",
         (Hevc, Vaapi) => "hevc_vaapi",
         (Av1, Vaapi) => "av1_vaapi",
-        (H264, Software) => "libopenh264",
+        // Part of Windows, so Luhave ships no H.264 encoder itself (see ARCHITECTURE.md 2.10).
+        (H264, Software) => "h264_mf",
         (Av1, Software) => "libsvtav1",
         (Hevc, Software) => {
             return Err(
@@ -294,16 +295,12 @@ pub fn rate_control_params(
         // ---- Software ---------------------------------------------------------------
         (Backend::Software, rc) => match (codec, rc) {
             (VideoCodec::H264, RateControl::Cbr { bitrate_kbps }) => {
-                // OpenH264 only knows a bitrate target ("bitrate" mode); there is no VBR peak.
                 p.bit_rate = kbps(bitrate_kbps);
-                p.options.push(("rc_mode", "bitrate".into()));
+                p.options.push(("rate_control", "cbr".into()));
             }
-            (VideoCodec::H264, RateControl::Cqp { qp }) => {
-                p.options.push(("rc_mode", "off".into()));
-                p.options.push(("qmin", qp.to_string()));
-                p.options.push(("qmax", qp.to_string()));
+            (VideoCodec::H264, _) => {
+                return Err("The Windows software encoder is only used with CBR".into());
             }
-            (VideoCodec::H264, _) => return Err("OpenH264 supports only CBR and CQP".into()),
             (VideoCodec::Av1, RateControl::Crf { crf }) => p.options.push(("crf", crf.to_string())),
             (VideoCodec::Av1, RateControl::Vbr { .. }) => {
                 // SVT-AV1's VBR cannot cap peaks ("Max Bitrate only supported with CRF mode").

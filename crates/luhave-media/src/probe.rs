@@ -568,10 +568,7 @@ mod tests {
         let cbr = p.rate_controls.iter().find(|r| r.mode == "cbr").unwrap();
         assert!(cbr.supported, "{cbr:?}");
         let vbr = p.rate_controls.iter().find(|r| r.mode == "vbr").unwrap();
-        assert!(
-            !vbr.supported && vbr.reason.is_some(),
-            "OpenH264 has no VBR: {vbr:?}"
-        );
+        assert!(!vbr.supported && vbr.reason.is_some(), "no VBR: {vbr:?}");
     }
 
     #[test]

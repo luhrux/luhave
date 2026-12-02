@@ -1,23 +1,22 @@
-# Download the pinned LGPL *shared* FFmpeg build used to compile and bundle Luhave (Windows x64).
-# Development only. The result goes to third_party/ffmpeg/sdk (git-ignored; same folder name on
-# every OS so .cargo/config.toml can point FFMPEG_DIR at it portably):
-#   bin/      DLLs (bundled with the app) + ffmpeg.exe/ffprobe.exe (used by tests only)
-#   include/  headers (bindgen)
-#   lib/      import libraries (linker)
+# Download Luhave's own FFmpeg build (Windows x64) and unpack it to third_party/ffmpeg/sdk
+# (git-ignored; same folder name on every OS so .cargo/config.toml can point FFMPEG_DIR at it):
+#   bin/       DLLs (bundled with the app) + ffmpeg.exe/ffprobe.exe (used by tests only)
+#   include/   headers (bindgen)
+#   lib/       import libraries (linker)
+#   licenses/  license texts of everything inside the DLLs (go into the notices we ship)
 #
-# Licensing: LGPL-3.0-or-later build (configured with --enable-version3), shipped as replaceable
-# DLLs → compatible with Luhave's MIT/Apache license. Never switch to a "gpl" build: that would
-# make the distributed app GPL.
+# The archive is made by scripts/build-ffmpeg.sh and published, together with its complete source,
+# as a release of this repository. To change it: edit and run that script, publish both files
+# under a new version and update the three values below.
 #
-# Pinning: BtbN rebuilds daily (each rebuild has a new checksum) and deletes old autobuild
-# releases after a while. When this URL disappears, update ALL THREE values below to a newer
-# 9.1-series build and re-run the tests. TODO(release): mirror the pinned archive ourselves.
+# Licensing: LGPL-2.1-or-later build, shipped as replaceable DLLs -> compatible with Luhave's
+# MIT/Apache license. Never add GPL or nonfree parts: that would make the distributed app GPL.
 param([switch]$Force)
 $ErrorActionPreference = 'Stop'
 
-$Version = 'n9.1-7-gb19b76de55'
-$Url     = 'https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-shared-9.1.zip'
-$Sha256  = '6a8af335105d39a89a4314b03d913e5e2d37a54301ba3c88e9d4a02b04fdced7'
+$Version = 'n9.1-luhave1'
+$Url     = "https://github.com/luhrux/luhave/releases/download/ffmpeg-$Version/ffmpeg-$Version-win64.zip"
+$Sha256  = '72cf08c82bcd6131df9d9b672f8fbf1d10c713194a35cedf9712cf8206f18f36'
 
 $root    = Split-Path -Parent $PSScriptRoot
 $base    = Join-Path $root 'third_party\ffmpeg'
@@ -46,13 +45,13 @@ if ($hash -ne $Sha256.ToUpper()) {
 $extract = Join-Path $dlDir 'extract'
 if (Test-Path $extract) { Remove-Item -Recurse -Force $extract }
 Expand-Archive -Path $archive -DestinationPath $extract
-$top = Get-ChildItem $extract -Directory | Select-Object -First 1
-foreach ($d in 'bin', 'include', 'lib') {
-    if (-not (Test-Path (Join-Path $top.FullName $d))) { throw "Archive layout unexpected: missing $d/" }
+foreach ($d in 'bin', 'include', 'lib', 'licenses') {
+    if (-not (Test-Path (Join-Path $extract $d))) { throw "Archive layout unexpected: missing $d/" }
 }
+# FFmpeg installs the MSVC import libraries next to the DLLs.
+Move-Item (Join-Path $extract 'bin\*.lib') (Join-Path $extract 'lib')
 
 if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
-Move-Item $top.FullName $dest
-Remove-Item -Recurse -Force $extract
+Move-Item $extract $dest
 Set-Content -Path $stamp -Value $Version -Encoding ascii
 Write-Host "FFmpeg $Version installed to $dest"

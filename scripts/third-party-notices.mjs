@@ -58,7 +58,17 @@ const sdk = join(root, "third_party/ffmpeg/sdk");
 const version = readFileSync(join(sdk, "VERSION"), "utf8").trim();
 const conf = execFileSync(join(sdk, "bin/ffmpeg.exe"), ["-hide_banner", "-buildconf"], { encoding: "utf8" });
 if (/--enable-(gpl|nonfree)\b/.test(conf)) throw new Error("refusing to package a GPL/nonfree FFmpeg build");
-const commit = version.split("-g").pop();
+if (!/--disable-autodetect\b/.test(conf)) throw new Error("not Luhave's own FFmpeg build; run scripts/fetch-ffmpeg.ps1");
+// Everything inside the DLLs: name, repository, commit (written by build-ffmpeg.sh).
+const parts = readFileSync(join(sdk, "licenses/VERSIONS.txt"), "utf8").trim().split("\n").map((l) => l.split(" "));
+// License texts by file name; every library in the build must have one.
+const ffTexts = readdirSync(join(sdk, "licenses"))
+  .filter((f) => f !== "VERSIONS.txt" && f !== "FFmpeg.txt")
+  .map((f) => [f.replace(/\.txt$/, ""), readFileSync(join(sdk, "licenses", f), "utf8").replace(/\r\n/g, "\n").trim()]);
+for (const [name] of parts)
+  if (name !== "ffmpeg" && !ffTexts.some(([n, t]) => n.toLowerCase() === name && t)) throw new Error("no license text for " + name);
+for (const [, flag] of conf.matchAll(/--enable-(lib\w+)/g))
+  if (!["libvpl", "libsvtav1", "libdav1d"].includes(flag)) throw new Error("no license handling for " + flag);
 
 const line = "=".repeat(80);
 let out = `LUHAVE - THIRD-PARTY NOTICES
@@ -67,19 +77,21 @@ Luhave itself is licensed under MIT OR Apache-2.0. It includes the software belo
 
 ${line}
 FFmpeg ${version} (avcodec, avformat, avutil, swresample, swscale)
-License: GNU LGPL version 3 or later. Copyright (c) the FFmpeg developers.
+License: GNU LGPL version 2.1 or later. Copyright (c) the FFmpeg developers.
 
 Luhave uses unmodified FFmpeg libraries as separate DLL files. You may replace them with your
-own compatible builds. The full license texts are in licenses\FFmpeg-LGPL-3.0.txt and
-licenses\GPL-3.0.txt.
+own compatible builds. The full license text is in licenses\\FFmpeg-LGPL-2.1.txt.
 
-Source code:   https://github.com/FFmpeg/FFmpeg/tree/${commit}
-Build scripts: https://github.com/BtbN/FFmpeg-Builds
-Binary build:  ${version} win64-lgpl-shared (see scripts/fetch-ffmpeg.ps1 in Luhave's source)
+The complete source code and the build script, next to the same binaries:
+https://github.com/luhrux/luhave/releases/tag/ffmpeg-${version}
 
-Build configuration (lists the external libraries compiled into these DLLs):
+These DLLs contain the following software. The license texts follow below.
+${parts.map(([name, url, commit]) => `${name}  ${url}  ${commit}`).join("\n")}
+MinGW-w64 and GCC runtime code, added by the compiler (GCC: with the GCC Runtime Library Exception)
+
+Build configuration:
 ${conf.trim()}
-
+${ffTexts.map(([name, text]) => `\n${line}\n${name} (part of the FFmpeg DLLs)\n${"-".repeat(80)}\n\n${text}\n`).join("")}
 ${line}
 SUMMARY
 

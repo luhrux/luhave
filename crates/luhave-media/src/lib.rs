@@ -142,10 +142,10 @@ mod tests {
             "hevc_nvenc",
             "h264_amf",
             "h264_qsv",
-            "libopenh264",
+            #[cfg(windows)]
+            "h264_mf",
             "libsvtav1",
             "aac",
-            "libopus",
         ] {
             #[cfg(not(windows))]
             if name.ends_with("_amf") {
@@ -154,6 +154,9 @@ mod tests {
             assert!(enc.iter().any(|e| e == name), "missing encoder {name}");
         }
         // GPL encoders must never be present.
-        assert!(!enc.iter().any(|e| e == "libx264" || e == "libx265"));
+        // OpenH264 would need Cisco's own binary for its patent license.
+        for name in ["libx264", "libx265", "libopenh264"] {
+            assert!(!enc.iter().any(|e| e == name), "{name}");
+        }
     }
 }

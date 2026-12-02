@@ -9,8 +9,7 @@
       "../third_party/ffmpeg/sdk/bin/avutil-61.dll": "avutil-61.dll",
       "../third_party/ffmpeg/sdk/bin/swresample-7.dll": "swresample-7.dll",
       "../third_party/ffmpeg/sdk/bin/swscale-10.dll": "swscale-10.dll",
-      "../third_party/ffmpeg/sdk/LICENSE.txt": "licenses/FFmpeg-LGPL-3.0.txt",
-      "../packaging/licenses/GPL-3.0.txt": "licenses/GPL-3.0.txt",
+      "../third_party/ffmpeg/sdk/licenses/FFmpeg.txt": "licenses/FFmpeg-LGPL-2.1.txt",
       "../LICENSE-MIT": "licenses/Luhave-MIT.txt",
       "../LICENSE-APACHE": "licenses/Luhave-Apache-2.0.txt"
     },

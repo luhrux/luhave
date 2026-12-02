@@ -17,7 +17,7 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 
 ## Phase 1 — Research & architecture ✅
 - [x] Environment inspection, technology evaluation, architecture, roadmap
-- [x] License decided: MIT OR Apache-2.0 (no x264/x265; software fallback = OpenH264 / SVT-AV1)
+- [x] License decided: MIT OR Apache-2.0 (no x264/x265; software = Windows' H.264 encoder / SVT-AV1)
 
 ## Phase 2 — Foundation ✅
 - [x] Cargo workspace (`app`, `crates/luhave-core`, `crates/luhave-settings`, `crates/luhave-library`), MSRV 1.94
@@ -34,17 +34,15 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
       grid size, reduce motion, storage folders, hotkeys, screenshots, tray behaviour, about/logs)
 - [x] Auto-save with backend validation; invalid input is highlighted and never written
 - [x] LICENSE-MIT, LICENSE-APACHE
-- [ ] THIRD_PARTY_NOTICES (generate with cargo-about / license-checker before first release)
 - [ ] Linux dev setup script + build in WSL Ubuntu (deps: webkit2gtk-4.1, libayatana-appindicator)
 - [ ] CI (fmt, clippy, tests, svelte-check) once a remote exists
 
 ## Phase 3 — Capture & encode (Windows first, then Linux)
-- [x] Pinned LGPL shared FFmpeg 9.1 (BtbN `n9.1-7-gb19b76de55`), fetch script with SHA-256 check
+- [x] Own LGPL 2.1 FFmpeg 9.1 build (`n9.1-luhave1`, `scripts/build-ffmpeg.sh`), fetch script with SHA-256 check
 - [x] `luhave-media`: ffmpeg-sys-next 9.1 bindings build + link; runtime LGPL/no-x264 check (3 tests)
 - [x] Windows cargo runner puts FFmpeg DLLs on PATH for tests / `cargo run` / `tauri dev`
 - [ ] Linux: `scripts/fetch-ffmpeg.sh` (linux64 lgpl-shared → same `sdk` folder) + runner setting LD_LIBRARY_PATH
-- [ ] Mirror the pinned FFmpeg archive (BtbN deletes old autobuilds) before CI/release
-- [ ] Software H.264: switch to Cisco's prebuilt OpenH264 binary (patent coverage) before public release
+- [x] Software H.264 is Windows' own encoder (`h264_mf`, CBR only); OpenH264 removed
 - [x] Encoder probe: real 1080p encode per codec × backend × rc mode; preset/tune/profile/multipass
       lists from AVOptions; unrecognised options = failure; FFmpeg's own error text in reasons;
       runs on a background thread at startup (~1.8 s), `encoders-ready` event, `encoder_status` command
@@ -66,7 +64,7 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
       (NV12 render-target texture *arrays* are rejected by the driver with E_INVALIDARG)
 - [x] HEVC NVENC recording: verified end to end (`profile_settings_reach_the_file`, and in the app)
 - [?] AMF / QSV paths (no hardware available)
-- [ ] Software fallback recording (OpenH264 / SVT-AV1) needs a GPU→CPU readback path
+- [ ] Software fallback recording (`h264_mf` / SVT-AV1) needs a GPU→CPU readback path
 - [x] Constant-frame-rate pacer (repeat unchanged frames by reference, skip ticks if behind; all counted)
 - [x] Fragmented MP4 writer on its own thread, bounded queue
 - [x] Manual recording in the app: start/stop commands + `recording-state` event, Recording page
@@ -115,7 +113,7 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [ ] Minimum bitrate and psycho-visual tuning: refused with an explanation, because no supported hardware
       encoder honours them through FFmpeg
 - [ ] Check runs with frames from system memory; D3D11 input is only exercised by real recordings
-- [ ] Opus audio
+- [ ] Opus audio (libopus is no longer in our FFmpeg build; it would have to be added there)
 
 ## Phase 6 — Audio & hotkeys
 - [x] WASAPI shared-mode capture (`luhave-audio`): system loopback + default microphone, converted by
@@ -194,12 +192,10 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [x] THIRD_PARTY_NOTICES generated at packaging time; packaging refuses GPL/nonfree FFmpeg or GPL crates
 - [x] Verified on the dev PC with only Windows' own folders on PATH: install, encoder probe, replay, recording,
       playback, hotkey registration, update over a running copy, uninstall keeping data, uninstall deleting data
-- [ ] **Release blocker:** software H.264 must use Cisco's OpenH264 binary (patent license), see Phase 3
-- [ ] **Release blocker:** include the license texts of the libraries compiled into the FFmpeg DLLs (listed by name today)
+- [x] License texts of everything inside the FFmpeg DLLs are in the notices; no OpenH264
 - [ ] **Release blocker:** real clean machine (fresh Windows 10 and 11 VM), incl. a PC without WebView2
 - [ ] Code signing (unsigned: SmartScreen warns on first run)
 - [ ] Silent updates close a running Luhave; an active recording is then repaired on the next start
 - [ ] Visible error dialog when startup fails (today only the log file)
-- [ ] Software HEVC is possible: the bundled FFmpeg contains Kvazaar (BSD)
 - [ ] AppImage, Flatpak, .deb, .rpm
 - [ ] Clean-machine verification (Windows Sandbox / fresh VM)
