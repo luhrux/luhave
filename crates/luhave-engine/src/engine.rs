@@ -179,17 +179,27 @@ impl Engine {
 
     // ---------------------------------------------------------------- shared resources
 
-    fn ensure_capture(&self, inner: &mut Inner) -> Result<(D3dDevice, (u32, u32))> {
+    /// The shared GPU device and the size of the captured display.
+    fn device(inner: &mut Inner) -> Result<(D3dDevice, (u32, u32))> {
         if let (Some(d), Some(_)) = (&inner.device, &inner.capture) {
             return Ok((d.clone(), inner.display));
         }
         let device = D3dDevice::new()?;
-        let monitor = Monitor::primary();
-        let display = monitor.capture_size()?;
+        inner.display = Monitor::primary().capture_size()?;
+        inner.device = Some(device.clone());
+        Ok((device, inner.display))
+    }
+
+    /// Start the capture, or replace the running one without a gap.
+    ///
+    /// Windows sends the current picture once when a capture starts and then only when the
+    /// screen changes. So every new lane needs a capture that starts after it is connected;
+    /// otherwise it would record nothing until something moves.
+    fn start_capture(&self, inner: &mut Inner, device: &D3dDevice) -> Result<()> {
         let lanes = self.lanes.clone();
         let capture = DisplayCapture::start(
-            &device,
-            monitor,
+            device,
+            Monitor::primary(),
             CaptureOptions {
                 capture_cursor: true,
                 min_update_interval_100ns: None,
@@ -201,10 +211,8 @@ impl Engine {
                 }
             },
         )?;
-        inner.device = Some(device.clone());
         inner.capture = Some(capture);
-        inner.display = display;
-        Ok((device, display))
+        Ok(())
     }
 
     fn lane_for(&self, inner: &mut Inner, config: &LaneConfig) -> Result<(Arc<Lane>, bool)> {
@@ -219,12 +227,16 @@ impl Engine {
         if let Some(l) = existing {
             return Ok((l, true));
         }
-        let (device, display) = self.ensure_capture(inner)?;
+        let (device, display) = Self::device(inner)?;
         let lane = Lane::start(&device, display, config.clone(), self.clock)?;
         self.lanes
             .write()
             .unwrap_or_else(|e| e.into_inner())
             .push(lane.clone());
+        if let Err(e) = self.start_capture(inner, &device) {
+            self.release_unused_lane(inner, &lane);
+            return Err(e);
+        }
         Ok((lane, false))
     }
 

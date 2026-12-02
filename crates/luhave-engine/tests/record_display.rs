@@ -639,3 +639,47 @@ fn profile_settings_reach_the_file() {
     }
     assert!(sizes[0] > sizes[1] * 1.5, "QP has an effect: {sizes:?}");
 }
+
+/// A recording with its own encoder starts right away next to a running replay, even if
+/// nothing moves on the screen (Windows only sends pictures when something changes).
+#[test]
+fn second_encoder_starts_on_a_still_screen() {
+    if !enabled() {
+        return;
+    }
+    let _g = serial();
+    let cbr = |bitrate_kbps| RateControl::Cbr { bitrate_kbps };
+    let (replay, backend) = hw_profile("replay-balanced-1080p60", cbr(15_000));
+    let engine = Engine::new();
+    engine
+        .start_replay(ReplaySpec {
+            profile: replay,
+            backend,
+            duration_secs: 10,
+            max_memory_bytes: 512 << 20,
+        })
+        .unwrap();
+    std::thread::sleep(Duration::from_secs(2));
+    let (profile, backend) = hw_profile("recording-high-1080p60", cbr(20_000));
+    let out = out_dir().join("luhave-test-second-encoder.mp4");
+    engine
+        .start_recording(RecordingSpec {
+            output: out.clone(),
+            profile,
+            backend,
+        })
+        .unwrap();
+    std::thread::sleep(Duration::from_secs(3));
+    let s = engine.stop_recording().unwrap();
+    let replay = engine.replay_status();
+    engine.stop_replay().unwrap();
+    let p = probe(&out);
+    cleanup(&[&out]);
+    println!(
+        "{s:?}
+{replay:?}"
+    );
+    assert!(!s.shared_encoder);
+    assert!(p.frames > 140, "{} frames in 3 s", p.frames);
+    assert!(replay.buffered_secs > 4.0, "{replay:?}");
+}
