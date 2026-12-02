@@ -20,6 +20,8 @@ pub struct JournalEntry {
     pub output: PathBuf,
     pub started_at_ms: i64,
     pub encoder: String,
+    #[serde(default)]
+    pub game: Option<crate::games::ClipGame>,
 }
 
 /// The journal file, guarded so the recorder and the recovery thread never race.
@@ -210,7 +212,7 @@ fn recover_one(app: &AppHandle, entry: &JournalEntry) -> Outcome {
         path: original.clone(),
         title: title.clone(),
         kind: luhave_library::ClipKind::Recording,
-        game_id: None,
+        game_id: entry.game.as_ref().and_then(|g| g.library_id(app)),
         created_at_ms: entry.started_at_ms,
         duration_ms: info.duration_ms,
         width: info.width,

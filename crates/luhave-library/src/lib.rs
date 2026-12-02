@@ -245,9 +245,12 @@ impl Library {
         )?)
     }
 
-    pub fn games(&self) -> Result<Vec<Game>> {
+    /// Games that have at least one clip, by name.
+    pub fn games_with_clips(&self) -> Result<Vec<Game>> {
         let mut st = self.conn.prepare_cached(
-            "SELECT id, name, executable FROM games ORDER BY name COLLATE NOCASE",
+            "SELECT id, name, executable FROM games g
+             WHERE EXISTS (SELECT 1 FROM clips c WHERE c.game_id = g.id)
+             ORDER BY name COLLATE NOCASE",
         )?;
         let rows = st.query_map([], |r| {
             Ok(Game {

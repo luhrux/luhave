@@ -3,8 +3,8 @@
 Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested · `[?]` implemented but **unverified** (no hardware/platform to test)
 
 ## ⏭ Next steps (resume here)
-0. Set `LUHAVE_SUPPORT_URL` in `.cargo/config.toml` (owner's donation link). "Buy me a fursuit" in the
-   sidebar stays hidden until then.
+0. Set `LUHAVE_SUPPORT_URL` in `.cargo/config.toml` (owner's donation link). "Help me buy a fursuit" in
+   Settings > About is disabled until then.
 
 1. Fresh checkout: `powershell -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1` (pinned, SHA-256 verified).
 2. Build packages: `powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1` → `dist`.
@@ -12,6 +12,8 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested · `[?]`
 3. Verify hotkeys and capture inside real fullscreen games (incl. ones running as administrator).
 4. Precise A/V sync test with a known visual + audio event in the captured content.
 5. Pause/resume.
+6. Linux (capture, audio, encoders, hotkeys, packages), then AMD/Intel tests and the software encoder fallback.
+   None of these was started in the game detection milestone.
 
 Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-capture -p luhave-engine`
 (optional `LUHAVE_TEST_OUT=<dir>` for the test recording). Without the variable they pass trivially.
@@ -149,8 +151,19 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [ ] Linux: XGrabKey (X11), GlobalShortcuts portal (Wayland)
 
 ## Phase 7 — Game detection
-- [ ] Foreground-event detection, exit wait, game DB, Steam/Epic paths
-- [ ] Manual add / exclusions / per-game profiles; clip association (DB `games` table exists)
+- [x] `luhave-games`: scan of window and program names every 2 s (0.4 ms per scan measured), no other access
+- [x] Built-in list, Minecraft (Java) by window title, any game in a Steam library (name from Steam's manifest)
+- [x] Launchers, browsers, crash handlers and non-game Steam programs are not games (unit tests)
+- [x] Current game with several running; a window missing for under 6 s is not an exit
+- [x] Games page: add from running programs or by file, rename, ignore, own replay/recording profile
+- [x] Option to run instant replay only in games
+- [x] Clips and recovered recordings are filed under their game; game in the file name; game filter on Clips
+- [x] Tested in the app with Deadlock running, and with a program added by hand being started and closed
+- [?] Valorant, CS2, Fortnite, Minecraft, Roblox, Overwatch, Apex: rules written, not tested with the real game
+- [?] Xbox app games (`XboxGames` folder): rule written, none installed here
+- [?] Games running as administrator: the access used is documented to work for them, not tested
+- [ ] Epic, GOG, EA and Ubisoft libraries (their games need the built-in list or adding by hand)
+- [ ] Linux process and window names
 
 ## Phase 8 — Library
 - [x] Paginated browsing, FTS search, filters, sort, favorites (backend + UI list)
@@ -163,7 +176,7 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
       (one-hour file opens in 0.25 s instead of 19.6 s). Recordings made before this open slowly when long
 - [ ] HEVC/AV1 preview proxy (needs OS codec extensions today; the player says so)
 - [ ] Frame-exact trim start (re-encode only the first GOP); choose audio track in the player
-- [ ] Recent clips on Home; multi-select; filter by game (needs Phase 7)
+- [ ] Recent clips on Home; multi-select; filter by game is done
 - [ ] Trash on Linux
 - [ ] Screenshots (PNG/JPEG, quality, library, notifications)
 

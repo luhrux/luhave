@@ -68,7 +68,7 @@ pub struct Bootstrap {
     paths: PathsInfo,
     version: &'static str,
     os: String,
-    /// Whether the "Buy me a fursuit" button has a page to open.
+    /// Whether the "Help me buy a fursuit" button has a page to open.
     support_page: bool,
 }
 
@@ -117,6 +117,7 @@ pub async fn save_settings(
     crate::audio::apply(&app);
     // Start/stop/restart the replay buffer if its settings changed (no-op otherwise).
     crate::replay::apply_async(&app);
+    crate::games::settings_changed(&app);
     // Re-register global shortcuts (fast; done on a worker so the UI never waits on it).
     let hk_app = app.clone();
     tauri::async_runtime::spawn_blocking(move || crate::hotkeys::apply(&hk_app));
@@ -217,12 +218,18 @@ pub struct EncoderStatus {
     report: Option<std::sync::Arc<luhave_media::ProbeReport>>,
     replay: Option<ProfileEncoder>,
     recording: Option<ProfileEncoder>,
+    /// The same for the profiles in use right now (the current game may have its own).
+    replay_now: Option<ProfileEncoder>,
+    recording_now: Option<ProfileEncoder>,
 }
 
 /// Probe results plus what the replay/recording profiles resolve to. Never substitutes
 /// an encoder: an unavailable explicit choice is reported as unavailable.
 #[tauri::command]
-pub async fn encoder_status(state: State<'_, AppState>) -> CmdResult<EncoderStatus> {
+pub async fn encoder_status(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> CmdResult<EncoderStatus> {
     let report = state.encoders();
     let settings = state.settings().clone();
     let resolve = |id: &str| -> Option<ProfileEncoder> {
@@ -235,7 +242,10 @@ pub async fn encoder_status(state: State<'_, AppState>) -> CmdResult<EncoderStat
             resolved: r.resolve(p.video.codec, p.video.encoder),
         })
     };
+    let game = crate::games::current(&app).map(|g| g.key);
     Ok(EncoderStatus {
+        replay_now: resolve(settings.replay_profile_id(game.as_deref())),
+        recording_now: resolve(settings.recording_profile_id(game.as_deref())),
         replay: resolve(&settings.replay.profile_id),
         recording: resolve(&settings.recording.profile_id),
         report,

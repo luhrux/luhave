@@ -109,7 +109,9 @@ fn check(app: &AppHandle, p: &RecordingProfile) -> ProfileCheck {
     }
 }
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+pub async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f)
         .await
         .map_err(|e| format!("internal error: {e}"))
@@ -187,6 +189,11 @@ pub async fn profile_hints(video: VideoSettings) -> Result<ProfileHints, String>
 
 /// A file name from a profile name: characters Windows forbids become `-`.
 fn file_name(name: &str) -> String {
+    format!("{}.{FILE_EXTENSION}", safe_name(name, "Profile"))
+}
+
+/// `name` without characters that Windows does not allow in file names.
+pub fn safe_name(name: &str, fallback: &str) -> String {
     const FORBIDDEN: &str = "<>:\"/\\|?*";
     let clean: String = name
         .chars()
@@ -199,8 +206,7 @@ fn file_name(name: &str) -> String {
         })
         .collect();
     let clean = clean.trim_matches([' ', '.']);
-    let clean = if clean.is_empty() { "Profile" } else { clean };
-    format!("{clean}.{FILE_EXTENSION}")
+    if clean.is_empty() { fallback } else { clean }.to_owned()
 }
 
 fn write_profile(path: &Path, p: &RecordingProfile) -> Result<(), String> {

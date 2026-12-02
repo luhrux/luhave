@@ -63,6 +63,39 @@ export interface Hotkeys {
   toggle_overlay: string | null;
 }
 
+export interface GameRule {
+  key: string;
+  name: string;
+  excluded: boolean;
+  /** null = the profile chosen on the Recording page. */
+  replay_profile_id: string | null;
+  recording_profile_id: string | null;
+}
+
+export interface Game {
+  key: string;
+  name: string;
+  source: "manual" | "known" | "library";
+  executable: string;
+}
+
+export const GAMES_STATE_EVENT = "games-state";
+export interface GamesState {
+  supported: boolean;
+  current: Game | null;
+  running: Game[];
+  error: string | null;
+  replay_profile_id: string;
+  recording_profile_id: string;
+}
+
+/** A program that can be added as a game. */
+export interface GameCandidate {
+  key: string;
+  executable: string;
+  title: string;
+}
+
 export interface Settings {
   version: number;
   general: { first_run_complete: boolean; start_minimized: boolean; close_to_tray: boolean; hotkey_sound: boolean };
@@ -80,6 +113,7 @@ export interface Settings {
   screenshots: { format: "png" | "jpeg"; jpeg_quality: number; notify: boolean };
   audio: { game: AudioSource; system: AudioSource; microphone: AudioSource; separate_tracks: boolean };
   hotkeys: Hotkeys;
+  games: { enabled: boolean; replay_only_in_games: boolean; rules: GameRule[] };
   profiles: RecordingProfile[];
 }
 
@@ -241,6 +275,8 @@ export interface EncoderStatus {
   report: ProbeReport | null;
   replay: ProfileEncoder | null;
   recording: ProfileEncoder | null;
+  replay_now: ProfileEncoder | null;
+  recording_now: ProfileEncoder | null;
 }
 
 export const BACKEND_NAMES: Record<Backend, string> = {
@@ -286,6 +322,7 @@ export interface ReplayUiState {
   error: string | null;
   last_saved: { output: string; duration_secs: number; bytes: number; clip_id: number | null } | null;
   waiting_for_encoders: boolean;
+  waiting_for_game: boolean;
 }
 
 export interface RecordingSummary {
@@ -340,6 +377,11 @@ export const api = {
   importProfile: () => invoke<RecordingProfile | null>("import_profile"),
   openFolder: (kind: "logs" | "data" | "clips" | "screenshots") => invoke<void>("open_folder", { kind }),
   openSupportPage: () => invoke<void>("open_support_page"),
+  gamesState: () => invoke<GamesState>("games_state"),
+  runningPrograms: () => invoke<GameCandidate[]>("running_programs"),
+  /** Opens a native file dialog; null when cancelled. */
+  pickGame: () => invoke<GameCandidate | null>("pick_game"),
+  libraryGames: () => invoke<{ id: number; name: string; executable: string }[]>("library_games"),
   openClip: (id: number) => invoke<{ clip: Clip; file_exists: boolean }>("open_clip", { id }),
   setClipFavorite: (id: number, favorite: boolean) => invoke<Clip>("set_clip_favorite", { id, favorite }),
   renameClip: (id: number, title: string) => invoke<Clip>("rename_clip", { id, title }),

@@ -15,6 +15,17 @@
   let sort = $state<ClipSort>("newest");
   let kind = $state<ClipKind | "all">("all");
   let favoritesOnly = $state(false);
+  let gameId = $state<number | null>(null);
+  let games = $state<{ id: number; name: string }[]>([]);
+
+  async function loadGames() {
+    try {
+      games = await api.libraryGames();
+      if (!games.some((g) => g.id === gameId)) gameId = null;
+    } catch (e) {
+      error = errorMessage(e);
+    }
+  }
 
   let items = $state<Clip[]>([]);
   let total = $state(0);
@@ -28,7 +39,7 @@
     try {
       const page = await api.listClips({
         search: search.trim() || null,
-        game_id: null,
+        game_id: gameId,
         kind: kind === "all" ? null : kind,
         favorites_only: favoritesOnly,
         sort,
@@ -49,7 +60,7 @@
   // Re-query when filters change (search debounced).
   let debounce: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
-    void [search, sort, kind, favoritesOnly];
+    void [search, sort, kind, favoritesOnly, gameId];
     clearTimeout(debounce);
     debounce = setTimeout(() => void load(false), 150);
     return () => clearTimeout(debounce);
@@ -57,7 +68,11 @@
 
   onMount(() => {
     // Keep everything already loaded on screen when the library changes.
-    const offLib = onLibraryChanged(() => void load(false, Math.min(500, Math.max(PAGE, items.length))));
+    void loadGames();
+    const offLib = onLibraryChanged(() => {
+      void loadGames();
+      void load(false, Math.min(500, Math.max(PAGE, items.length)));
+    });
     const offThumb = onThumbnailReady(({ id, path }) => {
       const c = items.find((i) => i.id === id);
       if (c) c.thumbnail_path = path;
@@ -83,6 +98,12 @@
     <Icon name="search" size={16} />
     <input class="input" placeholder="Search titles and games" bind:value={search} />
   </label>
+  {#if games.length > 0}
+    <select class="input" bind:value={gameId} aria-label="Game">
+      <option value={null}>All games</option>
+      {#each games as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
+    </select>
+  {/if}
   <select class="input" bind:value={kind} aria-label="Type">
     <option value="all">All types</option>
     <option value="replay">Replays</option>
@@ -106,7 +127,7 @@
   <p class="field-error">{error}</p>
 {:else if !loading && items.length === 0}
   <div class="empty">
-    {#if search || kind !== "all" || favoritesOnly}
+    {#if search || kind !== "all" || favoritesOnly || gameId !== null}
       <p class="muted">No clips match these filters.</p>
     {:else}
       <h2>No clips yet</h2>

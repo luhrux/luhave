@@ -30,6 +30,7 @@ pub struct Settings {
     pub screenshots: Screenshots,
     pub audio: AudioSources,
     pub hotkeys: Hotkeys,
+    pub games: Games,
     pub profiles: Vec<RecordingProfile>,
 }
 
@@ -51,6 +52,7 @@ impl Default for Settings {
             screenshots: Screenshots::default(),
             audio: AudioSources::default(),
             hotkeys: Hotkeys::default(),
+            games: Games::default(),
             profiles,
         }
     }
@@ -252,6 +254,46 @@ impl Default for AudioSources {
             separate_tracks: true,
         }
     }
+}
+
+/// Game detection. Games are recognised without any rule; rules add, rename, customise or
+/// exclude them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Games {
+    pub enabled: bool,
+    /// Run instant replay only while a game is running. Needs `enabled`.
+    pub replay_only_in_games: bool,
+    pub rules: Vec<GameRule>,
+}
+
+impl Default for Games {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            replay_only_in_games: false,
+            rules: Vec::new(),
+        }
+    }
+}
+
+impl Games {
+    pub fn rule(&self, key: &str) -> Option<&GameRule> {
+        self.rules.iter().find(|r| r.key == key)
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GameRule {
+    /// What the rule applies to: a lower-case program file name, or the key detection gave a game.
+    pub key: String,
+    pub name: String,
+    /// Never treat this program as a game.
+    pub excluded: bool,
+    /// `None` = the profile chosen on the Recording page.
+    pub replay_profile_id: Option<String>,
+    pub recording_profile_id: Option<String>,
 }
 
 /// Hotkey bindings. `None` = unbound.
@@ -492,6 +534,33 @@ impl Settings {
             }
         }
 
+        let mut keys = HashMap::new();
+        for (i, r) in self.games.rules.iter().enumerate() {
+            let at = format!("games.rules.{i}");
+            if r.key.trim().is_empty() || r.name.trim().is_empty() {
+                out.push(issue(format!("{at}.name"), "Game name must not be empty"));
+            }
+            if keys.insert(r.key.as_str(), i).is_some() {
+                out.push(issue(
+                    format!("{at}.key"),
+                    format!("\u{201c}{}\u{201d} is listed twice", r.name),
+                ));
+            }
+            for (field, id) in [
+                ("replay_profile_id", &r.replay_profile_id),
+                ("recording_profile_id", &r.recording_profile_id),
+            ] {
+                if let Some(id) = id
+                    && !seen.contains_key(id.as_str())
+                {
+                    out.push(issue(
+                        format!("{at}.{field}"),
+                        format!("The profile chosen for {} does not exist", r.name),
+                    ));
+                }
+            }
+        }
+
         // Hotkeys: parseable and conflict-free.
         let mut bound: HashMap<Hotkey, &str> = HashMap::new();
         for (action, binding) in self.hotkeys.entries() {
@@ -513,6 +582,18 @@ impl Settings {
         }
 
         if out.is_empty() { Ok(()) } else { Err(out) }
+    }
+
+    /// Profile for replays while the game `game` (its key) is running.
+    pub fn replay_profile_id(&self, game: Option<&str>) -> &str {
+        game.and_then(|k| self.games.rule(k)?.replay_profile_id.as_deref())
+            .unwrap_or(&self.replay.profile_id)
+    }
+
+    /// Profile for recordings started while the game `game` (its key) is running.
+    pub fn recording_profile_id(&self, game: Option<&str>) -> &str {
+        game.and_then(|k| self.games.rule(k)?.recording_profile_id.as_deref())
+            .unwrap_or(&self.recording.profile_id)
     }
 
     pub fn profile(&self, id: &str) -> Option<&RecordingProfile> {
@@ -825,5 +906,36 @@ mod tests {
         assert_eq!(s.unique_profile_id("My Profile!"), "my-profile");
         assert_eq!(s.unique_profile_id("4K High Quality"), "4k-high-quality");
         assert_eq!(s.unique_profile_id("??"), "profile");
+    }
+
+    #[test]
+    fn games_can_have_their_own_profiles() {
+        let mut s = Settings::default();
+        let other = s.profiles[2].id.clone();
+        s.games.rules.push(GameRule {
+            key: "cs2.exe".into(),
+            name: "CS2".into(),
+            replay_profile_id: Some(other.clone()),
+            ..Default::default()
+        });
+        assert_eq!(s.validate(), Ok(()));
+        assert_eq!(s.replay_profile_id(Some("cs2.exe")), other);
+        assert_eq!(s.replay_profile_id(Some("x.exe")), s.replay.profile_id);
+        assert_eq!(s.replay_profile_id(None), s.replay.profile_id);
+        assert_eq!(
+            s.recording_profile_id(Some("cs2.exe")),
+            s.recording.profile_id
+        );
+
+        // A profile a game uses cannot disappear, and a game is listed once.
+        s.profiles.remove(2);
+        s.games.rules.push(GameRule {
+            excluded: true,
+            ..s.games.rules[0].clone()
+        });
+        let issues = s.validate().unwrap_err();
+        let has = |f: &str| issues.iter().any(|i| i.field == f);
+        assert!(has("games.rules.0.replay_profile_id"), "{issues:?}");
+        assert!(has("games.rules.1.key"), "{issues:?}");
     }
 }

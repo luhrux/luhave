@@ -1,7 +1,7 @@
 # Build the Windows release packages into dist\:
 #   Luhave_<version>_x64-setup.exe   per-user installer (no admin rights needed)
 #   Luhave_<version>_x64-portable.zip  unpack and run; keeps all data in its own folder
-# Needs the development setup (README). Tauri downloads the NSIS installer tool on first use.
+# Needs the development setup (DEVELOPMENT.md). Tauri downloads the NSIS installer tool on first use.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root

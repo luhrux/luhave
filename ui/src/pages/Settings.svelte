@@ -11,6 +11,16 @@
   const paths = $derived(app.boot?.paths);
   let actionError = $state<string | null>(null);
 
+  let supportError = $state<string | null>(null);
+  async function openSupport() {
+    supportError = null;
+    try {
+      await api.openSupportPage();
+    } catch (e) {
+      supportError = errorMessage(e);
+    }
+  }
+
   const ACCENTS = ["#4f8cff", "#7c5cff", "#22c3a6", "#3ecf5b", "#f0b341", "#ff7a45", "#ff4d6d", "#e8eaed"];
 
   const HOTKEY_LABELS: { key: keyof Hotkeys; label: string }[] = [
@@ -220,10 +230,22 @@
       <button class="btn" onclick={() => openFolder("logs")}>Open logs folder</button>
       <button class="btn" onclick={() => openFolder("data")}>Open data folder</button>
     </div>
+    <div class="row support">
+      <button class="btn" onclick={openSupport} disabled={!app.boot?.support_page}>Help me buy a fursuit 🦊</button>
+      <span class="faint">
+        {app.boot?.support_page ? "Entirely optional. Opens in your browser." : "No support page is set up in this version yet."}
+      </span>
+    </div>
+    {#if supportError}<p class="field-error" role="alert">{supportError}</p>{/if}
   </section>
 </div>
 
 <style>
+  .support {
+    margin-top: var(--space-4);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--border);
+  }
   .stack {
     display: flex;
     flex-direction: column;

@@ -43,6 +43,8 @@ struct Active {
     encoder: String,
     profile_name: String,
     codec: luhave_settings::VideoCodec,
+    started: std::time::Instant,
+    game: Option<crate::games::ClipGame>,
 }
 
 #[derive(Default)]
@@ -190,8 +192,9 @@ fn start_blocking(app: &AppHandle) -> Result<(), String> {
     }
     let state = app.state::<AppState>();
     let settings = state.settings().clone();
+    let game = crate::games::current(app);
     let profile = settings
-        .profile(&settings.recording.profile_id)
+        .profile(settings.recording_profile_id(game.as_ref().map(|g| g.key.as_str())))
         .cloned()
         .ok_or(
             "The selected recording profile no longer exists. Choose one on the Recording page.",
@@ -215,10 +218,7 @@ fn start_blocking(app: &AppHandle) -> Result<(), String> {
         .unwrap_or_else(|| state.paths.default_clips_dir.clone());
     std::fs::create_dir_all(&dir)
         .map_err(|e| format!("Cannot create the clips folder {}: {e}", dir.display()))?;
-    let stem = format!(
-        "Recording {}",
-        luhave_core::time::LocalTime::now().file_stamp()
-    );
+    let stem = crate::games::clip_stem(game.as_ref(), "Recording");
     let output = unique_output(&dir, &stem);
 
     // Shares the instant-replay encoder automatically when the profiles encode identically.
@@ -237,6 +237,7 @@ fn start_blocking(app: &AppHandle) -> Result<(), String> {
             output: output.clone(),
             started_at_ms,
             encoder: encoder.clone(),
+            game: game.clone(),
         });
     inner.active = Some(Active {
         started_at_ms,
@@ -244,6 +245,8 @@ fn start_blocking(app: &AppHandle) -> Result<(), String> {
         encoder,
         profile_name: profile.name,
         codec: profile.video.codec,
+        started: std::time::Instant::now(),
+        game,
     });
     Ok(())
 }
@@ -264,6 +267,10 @@ fn stop_blocking(app: &AppHandle) -> Result<(), String> {
         .stop_recording()
         .map_err(|e| format!("The recording did not finish cleanly: {e}"))?;
 
+    // Started before the game: file it under the game that came during the recording.
+    let game = active
+        .game
+        .or_else(|| crate::games::since(app, active.started));
     let size_bytes = std::fs::metadata(&summary.output)
         .map(|m| m.len())
         .unwrap_or(summary.bytes);
@@ -276,7 +283,7 @@ fn stop_blocking(app: &AppHandle) -> Result<(), String> {
         path: summary.output.clone(),
         title,
         kind: ClipKind::Recording,
-        game_id: None,
+        game_id: game.and_then(|g| g.library_id(app)),
         created_at_ms: active.started_at_ms,
         // Exact media duration: frames / fps (constant frame rate).
         duration_ms: (summary.encoded_frames as f64 * 1000.0 / f64::from(summary.fps.max(1)))

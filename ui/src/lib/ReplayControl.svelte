@@ -29,6 +29,8 @@
     </div>
   {:else if st.error}
     <p class="warn selectable">{st.error}</p>
+  {:else if st.waiting_for_game}
+    <span class="faint">Instant replay starts when a game does.</span>
   {:else if st.waiting_for_encoders || !s?.active}
     <span class="faint">Starting the replay buffer…</span>
   {:else}

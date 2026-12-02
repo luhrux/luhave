@@ -2106,6 +2106,7 @@ version = "0.1.0"
 dependencies = [
  "luhave-core",
  "luhave-engine",
+ "luhave-games",
  "luhave-hotkeys",
  "luhave-library",
  "luhave-media",
@@ -2166,6 +2167,15 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
+ "windows 0.101.0",
+]
+
+[[package]]
+name = "luhave-games"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "thiserror 2.0.21",
  "windows 0.101.0",
 ]
 

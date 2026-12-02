@@ -35,6 +35,8 @@ pub struct ReplayUiState {
     last_saved: Option<SavedReplay>,
     /// Encoder tests have not finished yet.
     waiting_for_encoders: bool,
+    /// The buffer is set to run only in games, and none is running.
+    waiting_for_game: bool,
 }
 
 /// The replay configuration currently running, to avoid needless restarts.
@@ -72,7 +74,11 @@ impl ReplayControl {
 
 pub fn ui_state(app: &AppHandle) -> ReplayUiState {
     let state = app.state::<crate::state::AppState>();
-    let enabled = state.settings().replay.enabled;
+    let (enabled, only_in_games) = {
+        let s = state.settings();
+        (s.replay.enabled, waits_for_game(&s))
+    };
+    let waiting_for_game = only_in_games && crate::games::current(app).is_none();
     let waiting_for_encoders = state.encoders().is_none();
     let ctl = app.state::<ReplayControl>();
     let inner = ctl.lock();
@@ -86,6 +92,7 @@ pub fn ui_state(app: &AppHandle) -> ReplayUiState {
         error: inner.error.clone(),
         last_saved: inner.last_saved.clone(),
         waiting_for_encoders,
+        waiting_for_game,
     }
 }
 
@@ -93,6 +100,11 @@ pub fn emit_state(app: &AppHandle) {
     if let Err(e) = app.emit(REPLAY_STATE_EVENT, ui_state(app)) {
         tracing::warn!(error = %e, "could not emit replay state");
     }
+}
+
+/// Whether the buffer runs only while a game does.
+fn waits_for_game(settings: &luhave_settings::Settings) -> bool {
+    settings.games.enabled && settings.games.replay_only_in_games
 }
 
 /// Apply the replay settings on a worker thread (start, restart or stop the buffer).
@@ -135,10 +147,18 @@ fn apply(app: &AppHandle) {
         stop(&ctl, None);
         return;
     }
+    let game = crate::games::current(app);
+    if waits_for_game(&settings) && game.is_none() {
+        stop(&ctl, None);
+        return;
+    }
     let Some(report) = state.encoders() else {
         return; // called again when the encoder probe finishes
     };
-    let Some(profile) = settings.profile(&settings.replay.profile_id).cloned() else {
+    let Some(profile) = settings
+        .profile(settings.replay_profile_id(game.as_ref().map(|g| g.key.as_str())))
+        .cloned()
+    else {
         stop(
             &ctl,
             Some(
@@ -254,11 +274,21 @@ fn save_blocking(app: &AppHandle, seconds: Option<f64>) -> Result<(), String> {
         .clips_dir
         .clone()
         .unwrap_or_else(|| state.paths.default_clips_dir.clone());
-    let stem = format!(
-        "Replay {}",
-        luhave_core::time::LocalTime::now().file_stamp()
-    );
+    let now = std::time::Instant::now();
+    let began = std::time::Duration::try_from_secs_f64(secs)
+        .ok()
+        .and_then(|d| now.checked_sub(d))
+        .unwrap_or(now);
+    let game = crate::games::since(app, began);
+    let stem = crate::games::clip_stem(game.as_ref(), "Replay");
     let output = crate::recording::unique_output(&dir, &stem);
+    // The profile that filled the buffer; the current game may have its own.
+    let codec = app
+        .state::<ReplayControl>()
+        .lock()
+        .applied
+        .as_ref()
+        .map(|a| a.video.codec);
     let created_at_ms = luhave_core::time::unix_millis();
 
     let handle = app
@@ -270,8 +300,7 @@ fn save_blocking(app: &AppHandle, seconds: Option<f64>) -> Result<(), String> {
         .map_err(|_| "The replay saver crashed.".to_string())?
         .map_err(|e| format!("Could not save the replay: {e}"))?;
 
-    let profile = settings.profile(&settings.replay.profile_id);
-    let codec = profile.map(|p| match p.video.codec {
+    let codec = codec.map(|c| match c {
         luhave_settings::VideoCodec::H264 => "h264",
         luhave_settings::VideoCodec::Hevc => "hevc",
         luhave_settings::VideoCodec::Av1 => "av1",
@@ -284,7 +313,7 @@ fn save_blocking(app: &AppHandle, seconds: Option<f64>) -> Result<(), String> {
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_else(|| "Replay".into()),
         kind: ClipKind::Replay,
-        game_id: None,
+        game_id: game.and_then(|g| g.library_id(app)),
         created_at_ms,
         duration_ms: (saved.duration_secs * 1000.0).round() as i64,
         width: Some(saved.width),

@@ -15,7 +15,7 @@
     { id: "clips", label: "Clips", icon: "clips" },
     { id: "screenshots", label: "Screenshots", icon: "screenshots" },
     { id: "recording", label: "Recording", icon: "recording" },
-    { id: "games", label: "Game Profiles", icon: "games" },
+    { id: "games", label: "Games", icon: "games" },
     { id: "settings", label: "Settings", icon: "settings" },
   ];
 
@@ -53,16 +53,6 @@
   }
 
   let collapsed = $derived(app.settings?.appearance.sidebar === "collapsed");
-
-  let supportError = $state<string | null>(null);
-  async function openSupport() {
-    supportError = null;
-    try {
-      await api.openSupportPage();
-    } catch (e) {
-      supportError = errorMessage(e);
-    }
-  }
 
   function toggleSidebar() {
     if (!app.settings) return;
@@ -105,13 +95,6 @@
           </li>
         {/each}
       </ul>
-      {#if app.boot?.support_page}
-        <button class="nav-item support" onclick={openSupport} title="Buy me a fursuit">
-          <Icon name="paw" />
-          {#if !collapsed}<span>Buy me a fursuit</span>{/if}
-        </button>
-        {#if supportError && !collapsed}<p class="field-error">{supportError}</p>{/if}
-      {/if}
       <div class="sidebar-foot">
         {#if !collapsed}
           <span class="save-state faint" class:error={app.saveStatus === "error"}>
@@ -239,20 +222,6 @@
   }
   .nav-item.icon-only {
     width: auto;
-  }
-  .support {
-    margin-top: auto;
-    margin-bottom: var(--space-2);
-    border: 1px solid var(--border);
-    color: var(--text);
-  }
-  .support :global(svg) {
-    color: var(--accent);
-    flex: none;
-  }
-  .support + .sidebar-foot,
-  .support + .field-error + .sidebar-foot {
-    margin-top: 0;
   }
   .sidebar-foot {
     margin-top: auto;

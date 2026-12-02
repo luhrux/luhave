@@ -4,6 +4,7 @@
 mod audio;
 mod clips;
 mod commands;
+mod games;
 mod hotkeys;
 mod logging;
 mod profiles;
@@ -62,6 +63,7 @@ fn run() -> Result<(), String> {
         .manage(recording::RecordingSlot::default())
         .manage(replay::ReplayControl::default())
         .manage(hotkeys::Hotkeys::default())
+        .manage(games::GameWatcher::default())
         .manage(journal)
         .invoke_handler(tauri::generate_handler![
             commands::notices,
@@ -83,6 +85,10 @@ fn run() -> Result<(), String> {
             commands::open_folder,
             commands::encoder_status,
             commands::open_support_page,
+            games::games_state,
+            games::running_programs,
+            games::pick_game,
+            games::library_games,
             profiles::check_profile,
             profiles::profile_hints,
             profiles::export_profile,
@@ -99,6 +105,7 @@ fn run() -> Result<(), String> {
             app.manage(luhave_engine::Engine::new());
             audio::apply(app.handle());
             build_tray(app.handle())?;
+            games::spawn(app.handle().clone());
             spawn_encoder_probe(app.handle().clone());
             hotkeys::init(app.handle());
             clips::spawn_thumbnailer(app.handle().clone());

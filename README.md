@@ -1,75 +1,47 @@
 # Luhave
 
-A low-overhead game clipping and recording app, written in Rust.
+Records your games and saves the last seconds when something good happens. Free, light, and made in Rust.
 
-> **Status: pre-alpha, Windows only.** Working: instant replay, recording, NVIDIA hardware encoding,
-> system and microphone audio, global hotkeys, a recording profile editor, and a clip library with a player and lossless trimming.
-> Not yet: game detection, screenshots, and Linux. AMD and Intel encoders are
-> written but untested. See [TODO.md](TODO.md) for progress and [ARCHITECTURE.md](ARCHITECTURE.md) for design.
+> **Status: early test version, Windows only.** It works on the computer it is developed on (Windows 11,
+> NVIDIA RTX 3060). Other computers are untested; see [what has been tested](#what-has-been-tested).
 
-## For users
-There is no public release yet. The packages need only Windows 10 or 11 and an up-to-date GPU driver:
-- **Installer** (`Luhave_<version>_x64-setup.exe`): installs for the current user, no admin rights.
-- **Portable zip**: unpack and run `luhave.exe`. Everything stays in that folder.
+## Install
 
-To build both into `dist` (needs the development setup below):
+You need Windows 10 or 11 and an up-to-date graphics driver. Nothing else. Pick one:
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1
-```
+- **Installer**: run `Luhave_<version>_x64-setup.exe`. It needs no admin rights.
+- **Portable**: unpack `Luhave_<version>_x64-portable.zip` and run `luhave.exe`. Everything stays in that folder.
 
-## Development setup (Windows)
+There is no public download yet. Windows may warn about an unknown publisher, because the files are not signed.
 
-These tools are needed **only to build** Luhave. End users never need them.
+## Use
 
-| Tool | Why |
+1. Start Luhave. Instant replay runs right away and keeps running in the tray when you close the window.
+2. Play. Luhave recognizes the game and files your clips under it.
+3. Press **Alt+F10** to save the last 30 seconds, or **Alt+F9** to start and stop a recording.
+4. Watch, trim, rename and find clips on the **Clips** page. The files are normal MP4s in `Videos\Luhave`.
+
+| Want to… | Go to |
 |---|---|
-| Rust (rustup, stable, MSVC target) | Compiler |
-| Visual Studio 2022 Build Tools (C++ workload + Windows SDK) | Linker for the MSVC target; compiles bundled SQLite |
-| LLVM (libclang) | `bindgen` generates the FFmpeg bindings |
-| Node.js LTS | Builds the Svelte UI bundle |
-| Git | Version control |
+| Change length, quality or frame rate | Recording |
+| Record your microphone | Recording |
+| Add a game, ignore one, or give it its own quality | Games |
+| Change hotkeys, folders or colors | Settings |
 
-Run from an **elevated** PowerShell (the VS Build Tools installer needs admin):
+Luhave records the primary display. It reads only the names of open windows and programs to recognize
+games. It never touches a game's memory or files.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\setup-dev.ps1
-```
+## What has been tested
 
-Then open a **new** terminal so PATH changes apply.
+| | NVIDIA | AMD | Intel |
+|---|---|---|---|
+| **Windows 11** | Works (RTX 3060: H.264, HEVC) | Written, never run on real hardware | Written, never run on real hardware |
+| **Windows 10** | Not tested | Not tested | Not tested |
+| **Linux** | Not available yet | Not available yet | Not available yet |
 
-### Build and run
+Recording without a supported graphics card is not possible yet. Also missing: screenshots, pausing a
+recording, and recording only the game's sound. Games running as administrator are not tested.
 
-From the repository root, once per checkout:
+## More
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1
-```
-
-```powershell
-npm --prefix ui install
-```
-
-The first command downloads the pinned LGPL FFmpeg SDK (~80 MB) into `third_party/ffmpeg/sdk` and
-verifies its checksum.
-
-```powershell
-.\ui\node_modules\.bin\tauri dev
-```
-
-`tauri dev` starts the Vite dev server with hot reload and runs the app. Other commands:
-
-| Command | What it does |
-|---|---|
-| `cargo test --workspace` | Rust unit/integration tests |
-| `cargo clippy --workspace --all-targets` | Lints |
-| `npm --prefix ui run check` | Svelte/TypeScript type check |
-| `.\ui\node_modules\.bin\tauri build --debug --no-bundle` | Debug exe with the bundled UI |
-
-Run the Tauri CLI from the repository root: it looks for `app/tauri.conf.json` in subfolders.
-
-Environment variables useful during development:
-- `LUHAVE_DATA_DIR=<dir>` keeps all settings, logs and the database in one folder.
-- `LUHAVE_LOG=debug` sets more verbose logging. Logs are written to `<data>/logs`.
-
-Linux development (Ubuntu 24.04 / WSL2) is not set up yet; see TODO.md.
+[Building it yourself](DEVELOPMENT.md) · [Progress](TODO.md) · [Design](ARCHITECTURE.md) · [Changes](CHANGELOG.md)

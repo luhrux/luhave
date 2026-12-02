@@ -3,6 +3,16 @@
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+### Added — Phase 7 (game detection)
+- Luhave recognizes the running game and shows it on Home. Clips are filed under their game, carry its name,
+  and can be filtered by it.
+- Games page: add a game by hand, rename or ignore one, and give a game its own replay and recording profiles.
+- Option to run instant replay only while a game is running.
+### Changed
+- The support button is now "Help me buy a fursuit" in Settings > About instead of the sidebar. Without a
+  configured link it is disabled and says so.
+- README starts with installing and using Luhave; building moved to DEVELOPMENT.md.
+
 ### Added — Phase 5 (recording profiles)
 - Profile editor: codec, encoder, resolution, frame rate, rate control, exact bitrates, quality presets,
   audio bitrate, file-size estimates and advanced encoder options. Only options the encoder has are shown.

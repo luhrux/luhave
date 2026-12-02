@@ -19,6 +19,7 @@
   const usedBy = (p: RecordingProfile) => [
     ...(s.replay.profile_id === p.id ? ["Replay"] : []),
     ...(s.recording.profile_id === p.id ? ["Recording"] : []),
+    ...s.games.rules.filter((r) => r.replay_profile_id === p.id || r.recording_profile_id === p.id).map((r) => r.name),
   ];
 </script>
 

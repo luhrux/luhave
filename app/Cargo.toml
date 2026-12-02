@@ -8,6 +8,7 @@ rust-version.workspace = true
 
 [dependencies]
 luhave-core = { path = "../crates/luhave-core" }
+luhave-games = { version = "0.1.0", path = "../crates/luhave-games" }
 luhave-library = { path = "../crates/luhave-library" }
 luhave-media = { version = "0.1.0", path = "../crates/luhave-media" }
 luhave-settings = { path = "../crates/luhave-settings" }

@@ -6,6 +6,7 @@
   import PageHeader from "../lib/PageHeader.svelte";
   import Icon from "../lib/Icon.svelte";
   import { describe, encoders } from "../lib/encoders.svelte";
+  import { games } from "../lib/games.svelte";
   import { recording } from "../lib/recording.svelte";
   import RecordControl from "../lib/RecordControl.svelte";
   import ReplayControl from "../lib/ReplayControl.svelte";
@@ -16,8 +17,8 @@
   let error = $state<string | null>(null);
 
   const clipsDir = $derived(app.settings?.storage.clips_dir ?? app.boot?.paths.default_clips_dir ?? "");
-  const replayProfile = $derived(app.settings?.profiles.find((p) => p.id === app.settings?.replay.profile_id));
-  const recordProfile = $derived(app.settings?.profiles.find((p) => p.id === app.settings?.recording.profile_id));
+  const replayProfile = $derived(app.settings?.profiles.find((p) => p.id === (games.state?.replay_profile_id ?? app.settings?.replay.profile_id)));
+  const recordProfile = $derived(app.settings?.profiles.find((p) => p.id === (games.state?.recording_profile_id ?? app.settings?.recording.profile_id)));
 
   async function load() {
     try {
@@ -69,11 +70,11 @@
       <tbody>
         <tr><td class="muted">Replay profile</td><td>{replayProfile?.name ?? "—"} <span class="faint">· {bitrateLabel(replayProfile)}</span></td></tr>
         <tr><td class="muted">Recording profile</td><td>{recordProfile?.name ?? "—"} <span class="faint">· {bitrateLabel(recordProfile)}</span></td></tr>
-        {#each [["Replay encoder", encoders.status?.replay], ["Recording encoder", encoders.status?.recording]] as const as [label, pe] (label)}
+        {#each [["Replay encoder", encoders.status?.replay_now], ["Recording encoder", encoders.status?.recording_now]] as const as [label, pe] (label)}
           {@const d = describe(pe, !encoders.status?.report)}
           <tr><td class="muted">{label}</td><td class:faint={!d.ok} class:bad={!d.ok && !!pe}>{d.text}</td></tr>
         {/each}
-        <tr><td class="muted">Current game</td><td class="faint">Detection arrives in Phase 7</td></tr>
+        <tr><td class="muted">Current game</td><td class:faint={!games.state?.current}>{games.label}</td></tr>
       </tbody>
     </table>
   </section>

@@ -315,22 +315,22 @@ Audio sources (game/process loopback, system loopback, mic) — one thread each
 - Mic mute is applied in the engine (zeroed samples, so the track stays continuous),
   not by muting the OS device.
 
-### 2.7 Game detection (anti-cheat safe)
-
-- **No injection, no hooks into game processes, no memory reads.** Only OS-level
-  process metadata is read.
-- Windows: `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` makes detection event-driven,
-  with no polling. On each foreground change, the hook resolves the PID and reads the
-  exe path via `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` +
-  `QueryFullProcessImageNameW`. That is the minimal access right, and anti-cheat
-  drivers permit it.
-- Exit detection: wait on the process handle (`SYNCHRONIZE` right), with no polling.
-- Linux: X11 `_NET_ACTIVE_WINDOW` property-change events. On Wayland there is no
-  portable foreground API, so a `/proc` scan runs every 5 s, which is cheap.
-- Matching: bundled game database (exe name → title), Steam/Epic library paths
-  (`steamapps/common/*`), user-added games, user exclusions, plus a heuristic
-  (fullscreen or borderless window on a monitor). Every match is shown as
-  "Detected: X" and can be overridden.
+### 2.7 Game detection (implemented, Windows; anti-cheat safe)
+- `luhave-games` has three parts: `scan` (platform code), `Classifier` and `Tracker` (pure logic, unit tested).
+- `scan` lists visible top-level windows and the foreground window, and asks for each owner's path with
+  `PROCESS_QUERY_LIMITED_INFORMATION`. That right cannot read memory, and Windows grants it for elevated
+  processes too. If it is refused, the file name from a process snapshot is used. Nothing is hooked or injected.
+- Polling every 2 s was chosen over window events: one scan costs about 0.4 ms, and there is no event
+  stream to keep in sync with reality.
+- Order of decisions: the user's rule, Minecraft by window title, the built-in executable list, then the
+  Steam/Xbox library folder minus helper programs and known non-games.
+- A game's key is its lower-case file name, `minecraft`, or `steam:<folder>` / `xbox:<folder>`. Rules and the
+  library's `games.executable` column use the same key.
+- The current game is the one in front; after switching to another program it stays until it closes. A game
+  counts as closed 6 s after its window disappeared, because games recreate their window when changing mode.
+- `app/src/games.rs` owns the watcher thread. On a change it emits `games-state` and calls `replay::apply`,
+  which picks the game's own profile. The buffer restarts only if the encoding really differs.
+- A replay belongs to the current game, or to one that closed within the saved time span.
 
 ### 2.8 Global hotkeys
 
@@ -399,7 +399,7 @@ Luhave/
 │   ├── luhave-audio/             AudioSource trait; wasapi/, pipewire/, pulse/
 │   ├── luhave-engine/            pipeline orchestration, replay ring, recorder,
 │   │                             screenshots, A/V clock, fan-out, health/metrics
-│   ├── luhave-games/             foreground tracking, game DB, profiles
+│   ├── luhave-games/             window scan, game list, current game
 │   ├── luhave-hotkeys/           RegisterHotKey / XGrabKey / portal GlobalShortcuts
 │   ├── luhave-library/           SQLite schema+migrations, clips, thumbnails, search
 │   └── luhave-settings/          TOML settings, profiles import/export, presets
