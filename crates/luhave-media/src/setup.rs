@@ -30,7 +30,7 @@ pub struct VideoEncoderSettings {
 
 /// Translate the advanced options that were set into encoder options. `Err` explains an
 /// option the encoder family does not have; nothing is dropped silently.
-/// (`b_frames` is a context field, see [`configure`].)
+/// (`b_frames` is a context field, see [`configure`], except for AMF, which ignores that field.)
 pub fn advanced_options(
     backend: Backend,
     codec: VideoCodec,
@@ -40,6 +40,16 @@ pub fn advanced_options(
     let no = |what: &str| Err(format!("{} does not offer {what}", backend.display_name()));
     let flag = |b: bool| if b { "1" } else { "0" }.to_string();
 
+    if backend == Backend::Amf
+        && let Some(b) = a.b_frames
+    {
+        match codec {
+            VideoCodec::Hevc if b > 0 => return no("B-frames for HEVC"),
+            VideoCodec::Hevc => {}
+            _ if b > 3 => return no("more than 3 B-frames"),
+            _ => o.push(("bf", b.to_string())),
+        }
+    }
     if let Some(v) = &a.preset {
         let key = if backend == Backend::Amf {
             "quality"
@@ -411,6 +421,11 @@ mod tests {
                     spatial_aq: sup.spatial_aq.then_some(true),
                     temporal_aq: sup.temporal_aq.then_some(true),
                     ..Default::default()
+                };
+                // Sent as an option only to AMF.
+                let a = AdvancedVideo {
+                    b_frames: ((backend, codec) != (Backend::Amf, VideoCodec::Hevc)).then_some(2),
+                    ..a
                 };
                 let name = CString::new(ffmpeg_encoder_name(codec, backend).unwrap()).unwrap();
                 for (key, _) in advanced_options(backend, codec, &a).unwrap() {

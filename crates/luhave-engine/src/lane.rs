@@ -156,6 +156,7 @@ impl Lane {
         let frames = unsafe {
             D3d11Frames::new(
                 device.new_raw_device_ref(),
+                device.vendor_id(),
                 out_size.0,
                 out_size.1,
                 max_in_flight,

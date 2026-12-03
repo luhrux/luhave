@@ -3,6 +3,16 @@
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+
+## [0.1.4] - 2026-12-03 (early test version)
+### Fixed
+- Intel graphics (Quick Sync): saving a replay or recording failed with "non monotonically increasing dts".
+  Tested here with simulated Intel output, not yet confirmed on an Intel computer.
+- Laptops with two graphics chips: the encoder of one chip can now record a screen that belongs to the other.
+  Not yet confirmed on such a laptop.
+- AMD graphics: if the driver refuses frames straight from the graphics card, Luhave copies them instead of
+  failing. The B-frames setting, which was ignored, is now applied. Not yet confirmed on an AMD computer.
+- In recordings, the sound could be a few hundredths of a second early when B-frames were used.
 ### Added
 - Screenshots: press Alt+F11, or use the button on the Screenshots page. They are saved as PNG or JPEG, named
   after the running game, and can be viewed and deleted in Luhave.

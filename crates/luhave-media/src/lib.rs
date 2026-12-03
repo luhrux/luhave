@@ -19,6 +19,7 @@ pub mod probe;
 pub mod remux;
 pub mod setup;
 pub mod thumb;
+mod timing;
 
 pub use error::{MediaError, Result};
 

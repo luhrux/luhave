@@ -111,8 +111,11 @@ impl Mp4Muxer {
             )?;
             let mut opts = Dict::new();
             let flags = match layout {
+                // delay_moov: the header is written together with the first fragment, because only
+                // then are the start times of all streams known. Without it, streams that start
+                // at different times (always so with B-frames) are moved to the same start.
                 MuxLayout::Fragmented => {
-                    "hybrid_fragmented+frag_keyframe+empty_moov+default_base_moof"
+                    "hybrid_fragmented+frag_keyframe+delay_moov+default_base_moof"
                 }
                 MuxLayout::Faststart => "+faststart",
             };
@@ -218,6 +221,124 @@ impl Drop for Mp4Muxer {
                 ff::avio_closep(&mut (*self.oc).pb);
             }
             ff::avformat_free_context(self.oc);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ffi::Packet;
+
+    fn params(video: bool) -> StreamParams {
+        // SAFETY: fresh parameters filled in here; extradata is an av_malloc'd buffer.
+        unsafe {
+            let par = ff::avcodec_parameters_alloc();
+            let tb = if video {
+                (*par).codec_type = ff::AVMediaType::AVMEDIA_TYPE_VIDEO;
+                (*par).codec_id = ff::AVCodecID::AV_CODEC_ID_MPEG4;
+                (*par).width = 64;
+                (*par).height = 64;
+                60
+            } else {
+                (*par).codec_type = ff::AVMediaType::AVMEDIA_TYPE_AUDIO;
+                (*par).codec_id = ff::AVCodecID::AV_CODEC_ID_AAC;
+                (*par).sample_rate = 48_000;
+                (*par).frame_size = 1024;
+                ff::av_channel_layout_default(&mut (*par).ch_layout, 2);
+                (*par).extradata = ff::av_mallocz(66) as *mut u8;
+                (*par).extradata_size = 2;
+                ptr::copy_nonoverlapping([0x11u8, 0x90].as_ptr(), (*par).extradata, 2);
+                48_000
+            };
+            StreamParams {
+                par,
+                time_base: ff::AVRational { num: 1, den: tb },
+                frame_rate: ff::AVRational { num: tb, den: 1 },
+            }
+        }
+    }
+
+    /// Large enough that the write buffer (32 KB) does not hide what is on the disk.
+    const SIZE: i32 = 4096;
+
+    fn packet(pts: i64, dts: i64, duration: i64, key: bool) -> EncodedPacket {
+        let p = Packet::new().unwrap();
+        // SAFETY: fresh packet with room for SIZE bytes.
+        unsafe {
+            assert_eq!(ff::av_new_packet(p.0, SIZE), 0);
+            ptr::write_bytes((*p.0).data, 0, SIZE as usize);
+            (*p.0).pts = pts;
+            (*p.0).dts = dts;
+            (*p.0).duration = duration;
+            (*p.0).flags = if key { ff::AV_PKT_FLAG_KEY } else { 0 };
+        }
+        EncodedPacket(p)
+    }
+
+    /// First and last display time (s) of a stream, as a player sees them.
+    fn times(path: &Path, stream: &str) -> (f64, f64) {
+        let exe = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../third_party/ffmpeg/sdk/bin/ffprobe.exe");
+        let out = std::process::Command::new(exe)
+            .args(["-v", "error", "-select_streams", stream])
+            .args(["-show_entries", "packet=pts_time", "-of", "csv=p=0"])
+            .arg(path)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter_map(|l| l.trim().trim_end_matches(',').parse::<f64>().ok())
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), t| {
+                (lo.min(t), hi.max(t))
+            })
+    }
+
+    /// Sound keeps its place relative to the picture, also when the decode times run ahead
+    /// of the display times (B-frames) and when the sound starts a little later.
+    #[test]
+    fn sound_keeps_its_place() {
+        let dir = tempfile::tempdir().unwrap();
+        for layout in [MuxLayout::Fragmented, MuxLayout::Faststart] {
+            for delay in [0i64, 2, 4] {
+                let path = dir.path().join(format!("{layout:?}-{delay}.mp4"));
+                let (v, a) = (params(true), params(false));
+                let mut mux = Mp4Muxer::create(&path, &[&v, &a], layout).unwrap();
+                // Audio time 0 is 15 ms after video time 0; both run for 3 s.
+                let (video_origin, audio_origin) = (1_000_000, 1_015_000);
+                let mut audio = 0;
+                for n in 0..180 {
+                    mux.write(0, &packet(n, n - delay, 1, n % 60 == 0), video_origin)
+                        .unwrap();
+                    while audio * 1024 * 60 < n * 48_000 {
+                        mux.write(
+                            1,
+                            &packet(audio * 1024, audio * 1024, 1024, true),
+                            audio_origin,
+                        )
+                        .unwrap();
+                        audio += 1;
+                    }
+                }
+                if layout == MuxLayout::Fragmented {
+                    // What a crash would leave behind: the finished fragments, sound in place.
+                    let cut = dir.path().join("cut.mp4");
+                    std::fs::copy(&path, &cut).unwrap();
+                    let (v, a) = (times(&cut, "v"), times(&cut, "a"));
+                    assert!(v.1 > 1.9, "delay {delay}: only {} s survive", v.1);
+                    assert!(
+                        (a.0 - v.0 - 0.015).abs() < 0.002,
+                        "delay {delay}: {v:?} {a:?}"
+                    );
+                }
+                mux.finish().unwrap();
+                let (tv, ta) = (times(&path, "v").0, times(&path, "a").0);
+                assert!(
+                    (ta - tv - 0.015).abs() < 0.002,
+                    "{layout:?}, delay {delay}: video {tv}, sound {ta}"
+                );
+                assert!(tv < 0.002, "{layout:?}, delay {delay}: starts at {tv}");
+            }
         }
     }
 }

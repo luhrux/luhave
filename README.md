@@ -36,7 +36,7 @@ games. It never touches a game's memory or files.
 
 | | NVIDIA | AMD | Intel |
 |---|---|---|---|
-| **Windows 11** | Works (RTX 3060: H.264, HEVC) | Written, never run on real hardware | Fixed in 0.1.1, not confirmed yet |
+| **Windows 11** | Works (RTX 3060: H.264, HEVC) | Written, never run on real hardware | Starts; saving failed until 0.1.3. Fixed in 0.1.4, not confirmed yet |
 | **Windows 10** | Not tested | Not tested | Not tested |
 | **Linux** | Not available yet | Not available yet | Not available yet |
 

@@ -108,7 +108,7 @@ Known Tauri limitations, which are documented and handled:
   profile, level) are set in one place (2.2.1b).
 - **Zero-copy GPU path (Windows):** WGC texture → D3D11 Video Processor (scale +
   BGRA→NV12/P010 on the GPU) → `AV_PIX_FMT_D3D11` hw frame → NVENC/AMF/QSV.
-  No CPU readback in the hot path.
+  No CPU readback in the hot path, except in the cases listed in 2.2.2a.
 - **Zero-copy GPU path (Linux):** DMA-BUF → VAAPI surface (AMD/Intel) or CUDA import
   (NVIDIA) where the driver allows it. Otherwise one SHM copy plus `hwupload`.
 
@@ -172,6 +172,20 @@ luhave-muxer thread
 - Every abnormal event is counted and reported in `RecordingSummary`: superseded,
   repeated, dropped (pool exhausted), skipped ticks, conversion errors.
 - If the pacer falls behind real time, it skips ticks instead of drifting.
+
+### 2.2.2a Differences between encoders (implemented; Intel and AMD parts not verified on real hardware)
+
+- **Copied frames:** frames go through system memory for Quick Sync (FFmpeg's encoder takes no D3D11 surfaces) and
+  when the encoder's graphics chip is from another maker than the one that captures (laptops with two chips).
+- **AMF try-out:** AMD drivers differ in which surfaces they take, and may fail only at the first frames. So 8 empty
+  surfaces are encoded first. If that fails, the same encoder with the same settings gets copied frames.
+- **Decode times:** Intel's driver can give two frames the same decode time, which MP4 refuses. For Quick Sync and
+  AMF they are rebuilt in coding order from the display times that went in, minus the deepest possible reordering
+  (`timing.rs`). NVENC's own are correct and kept.
+- **Recording header:** `delay_moov` writes the header with the first fragment, when the start times of all streams
+  are known. Without it FFmpeg moves all streams to the same start, which shifts the sound if there are B-frames.
+  A crash before the first fragment (one keyframe interval) leaves nothing to repair, as before.
+- `LUHAVE_COPY_FRAMES=1` makes any encoder take the Quick Sync path (copied frames, rebuilt decode times).
 
 ### 2.2.2b Engine structure (implemented, replaces the single-recorder design)
 

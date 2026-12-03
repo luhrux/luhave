@@ -2,8 +2,9 @@
 //!
 //! [`D3d11Frames`] is an FFmpeg pool of NV12 texture-array slices on the capture device.
 //! The capture side renders into a slice ([`HwFrame::texture`]/[`HwFrame::slice`]) and the
-//! frame goes to [`HwVideoEncoder`] without ever touching system memory, except for Quick Sync:
-//! FFmpeg's encoder does not take D3D11 surfaces, so those frames are copied to system memory.
+//! frame goes to [`HwVideoEncoder`] without ever touching system memory, with two exceptions
+//! that copy each frame: Quick Sync (FFmpeg's encoder does not take D3D11 surfaces) and an encoder
+//! on another graphics card than the one the screen is captured on.
 
 use std::os::raw::c_void;
 use std::ptr;
@@ -16,6 +17,7 @@ use crate::encoders::{Backend, ffmpeg_encoder_name};
 use crate::error::{MediaError, Result, check, ff_err};
 use crate::ffi::{CodecContext, Frame, Packet};
 use crate::setup::{NO_SOFTWARE, configure, open};
+use crate::timing::{DecodeTimes, reorder_delay};
 
 /// `D3D11_BIND_RENDER_TARGET`: the GPU video processor writes into pool surfaces.
 const D3D11_BIND_RENDER_TARGET: u32 = 0x20;
@@ -36,6 +38,8 @@ unsafe fn com_release(p: *mut c_void) {
 /// Pool of GPU encoder input surfaces on a given D3D11 device.
 pub struct D3d11Frames {
     frames: *mut ff::AVBufferRef,
+    /// PCI vendor of the graphics card the surfaces are on.
+    vendor: u32,
     width: u32,
     height: u32,
     /// Surfaces currently referenced by `HwFrame`s (hard cap = `max_in_flight`).
@@ -51,13 +55,14 @@ unsafe impl Sync for D3d11Frames {}
 
 impl D3d11Frames {
     /// Create a pool of NV12 surfaces; at most `max_in_flight` frame references may exist
-    /// at once (each surface costs ~3 MB at 1080p).
+    /// at once (each surface costs ~3 MB at 1080p). `vendor` is the PCI vendor id of the device.
     ///
     /// # Safety
     /// `device` must be an owned reference to a valid `ID3D11Device*` (FFmpeg takes
     /// ownership and releases it). The device must have multithread protection enabled.
     pub unsafe fn new(
         device: *mut c_void,
+        vendor: u32,
         width: u32,
         height: u32,
         max_in_flight: u32,
@@ -139,6 +144,7 @@ impl D3d11Frames {
         }
         Ok(Self {
             frames,
+            vendor,
             width,
             height,
             in_use: Arc::default(),
@@ -241,12 +247,30 @@ pub struct HwVideoEncoder {
     fps: u32,
     /// The encoder takes frames from system memory.
     copy_frames: bool,
+    /// Replaces the encoder's own decode times if they cannot be trusted.
+    decode_times: Option<DecodeTimes>,
 }
 
-/// Whether the encoder needs its frames in system memory. `LUHAVE_COPY_FRAMES=1` forces it for
-/// every encoder, to test this path without Intel hardware.
-fn needs_copy(backend: Backend) -> bool {
-    backend == Backend::Qsv || std::env::var_os("LUHAVE_COPY_FRAMES").is_some_and(|v| v == "1")
+/// PCI vendor of the graphics cards an encoder runs on.
+fn vendor_of(backend: Backend) -> Option<u32> {
+    match backend {
+        Backend::Nvenc => Some(0x10DE),
+        Backend::Amf => Some(0x1002),
+        Backend::Qsv => Some(0x8086),
+        _ => None,
+    }
+}
+
+/// Whether the encoder needs its frames in system memory: Quick Sync always, the others if the
+/// screen is captured on another maker's graphics card (laptops with two of them).
+fn needs_copy(backend: Backend, capture_vendor: u32) -> bool {
+    backend == Backend::Qsv || vendor_of(backend).is_some_and(|v| v != capture_vendor)
+}
+
+/// `LUHAVE_COPY_FRAMES=1` makes every encoder behave like Quick Sync (frames copied to system
+/// memory, decode times rebuilt), to test that path without Intel hardware.
+fn like_quick_sync() -> bool {
+    std::env::var_os("LUHAVE_COPY_FRAMES").is_some_and(|v| v == "1")
 }
 
 // SAFETY: the codec context is used by one thread at a time (moved, not shared).
@@ -262,6 +286,39 @@ impl HwVideoEncoder {
         if s.backend == Backend::Vaapi {
             return Err(MediaError::Unsupported("VA-API is Linux-only".into()));
         }
+        if like_quick_sync() || needs_copy(s.backend, frames.vendor) {
+            return Self::open(s, frames, true);
+        }
+        if s.backend == Backend::Amf {
+            // How well AMD drivers take our GPU surfaces differs, and errors can come as late
+            // as the first frames. Copied frames are what the encoder check already tested.
+            if let Err(e) = Self::open(s, frames, false).and_then(|enc| enc.try_out(frames)) {
+                tracing::warn!(error = %e, "cannot encode straight from the graphics card; copying frames instead");
+                return Self::open(s, frames, true);
+            }
+        }
+        Self::open(s, frames, false)
+    }
+
+    /// Encode a few empty GPU surfaces and throw the result away.
+    fn try_out(mut self, frames: &D3d11Frames) -> Result<()> {
+        const FRAMES: usize = 8;
+        let mut out = Vec::new();
+        for pts in 0..FRAMES {
+            self.encode(Some(frames.get()?), pts as i64, &mut out)?;
+        }
+        self.encode(None, 0, &mut out)?;
+        if out.len() == FRAMES {
+            Ok(())
+        } else {
+            Err(MediaError::Unsupported(format!(
+                "{} of {FRAMES} test frames came back",
+                out.len()
+            )))
+        }
+    }
+
+    fn open(s: &VideoEncoderSettings, frames: &D3d11Frames, copy_frames: bool) -> Result<Self> {
         let name = ffmpeg_encoder_name(s.codec, s.backend)
             .map_err(|e| MediaError::Unsupported(e.into()))?;
         let cname = std::ffi::CString::new(name)
@@ -278,7 +335,6 @@ impl HwVideoEncoder {
         let c = ctx.0;
         let (w, h) = frames.size();
         let fps = s.fps.max(1);
-        let copy_frames = needs_copy(s.backend);
         // SAFETY: c is a fresh context we own; frames.frames is a valid frames context.
         unsafe {
             let opts = configure(c, s, (w, h))?;
@@ -291,6 +347,13 @@ impl HwVideoEncoder {
             }
             open(c, enc, name, opts)?;
         }
+        let timing_like = if like_quick_sync() {
+            Backend::Qsv
+        } else {
+            s.backend
+        };
+        let decode_times =
+            reorder_delay(timing_like, s.codec, s.advanced.b_frames).map(DecodeTimes::new);
         tracing::info!(
             encoder = name,
             width = w,
@@ -298,6 +361,7 @@ impl HwVideoEncoder {
             fps,
             rc = s.rate_control.mode_name(),
             copy_frames,
+            own_decode_times = decode_times.is_some(),
             "video encoder opened"
         );
         Ok(Self {
@@ -305,6 +369,7 @@ impl HwVideoEncoder {
             name,
             fps,
             copy_frames,
+            decode_times,
         })
     }
 
@@ -355,6 +420,11 @@ impl HwVideoEncoder {
                 break; // already flushed
             }
             check("encoding a video frame", r)?;
+            if !fptr.is_null()
+                && let Some(t) = &mut self.decode_times
+            {
+                t.sent(pts);
+            }
             break;
         }
         self.drain(out)
@@ -372,7 +442,28 @@ impl HwVideoEncoder {
             if r < 0 {
                 return Err(ff_err("receiving encoded video", r));
             }
+            if let Some(dts) = self.decode_times.as_mut().and_then(DecodeTimes::next) {
+                // SAFETY: we own the packet.
+                unsafe { (*pkt.0).dts = dts };
+            }
             out.push(EncodedPacket(pkt));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frames_are_copied_only_where_needed() {
+        let (nvidia, amd, intel) = (0x10DE, 0x1002, 0x8086);
+        assert!(!needs_copy(Backend::Nvenc, nvidia));
+        assert!(!needs_copy(Backend::Amf, amd));
+        // Laptops: the screen hangs on the processor's graphics.
+        assert!(needs_copy(Backend::Nvenc, intel));
+        assert!(needs_copy(Backend::Nvenc, amd));
+        assert!(needs_copy(Backend::Amf, intel));
+        assert!(needs_copy(Backend::Qsv, intel));
     }
 }

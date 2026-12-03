@@ -11,7 +11,7 @@ use windows::Win32::Graphics::Direct3D11::{
     D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_VIDEO_SUPPORT, D3D11_SDK_VERSION,
     D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Multithread,
 };
-use windows::Win32::Graphics::Dxgi::IDXGIDevice;
+use windows::Win32::Graphics::Dxgi::{DXGI_ADAPTER_DESC, IDXGIDevice};
 use windows::Win32::System::WinRT::Direct3D11::CreateDirect3D11DeviceFromDXGIDevice;
 use windows::core::Interface;
 
@@ -86,20 +86,30 @@ impl D3dDevice {
         &self.winrt
     }
 
+    fn adapter_desc(&self) -> windows::core::Result<DXGI_ADAPTER_DESC> {
+        let dxgi: IDXGIDevice = self.device.cast()?;
+        // SAFETY: valid interfaces; GetDesc fills a plain struct.
+        unsafe { dxgi.GetAdapter()?.GetDesc() }
+    }
+
     /// Name of the GPU this device runs on (for logs and the UI).
     pub fn adapter_name(&self) -> String {
-        let name = || -> windows::core::Result<String> {
-            let dxgi: IDXGIDevice = self.device.cast()?;
-            // SAFETY: valid interfaces; GetDesc fills a plain struct.
-            let desc = unsafe { dxgi.GetAdapter()?.GetDesc()? };
-            let len = desc
-                .Description
-                .iter()
-                .position(|&c| c == 0)
-                .unwrap_or(desc.Description.len());
-            Ok(String::from_utf16_lossy(&desc.Description[..len]))
-        };
-        name().unwrap_or_else(|_| "unknown GPU".into())
+        match self.adapter_desc() {
+            Ok(desc) => {
+                let len = desc
+                    .Description
+                    .iter()
+                    .position(|&c| c == 0)
+                    .unwrap_or(desc.Description.len());
+                String::from_utf16_lossy(&desc.Description[..len])
+            }
+            Err(_) => "unknown GPU".into(),
+        }
+    }
+
+    /// PCI vendor id of the GPU (0 if unknown).
+    pub fn vendor_id(&self) -> u32 {
+        self.adapter_desc().map(|d| d.VendorId).unwrap_or(0)
     }
 
     /// A new owning reference to the raw `ID3D11Device*` (reference count +1). The

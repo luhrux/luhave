@@ -63,7 +63,12 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
       decoded frame visually checked). Frame pool: on-demand textures with an in-flight cap
       (NV12 render-target texture *arrays* are rejected by the driver with E_INVALIDARG)
 - [x] HEVC NVENC recording: verified end to end (`profile_settings_reach_the_file`, and in the app)
-- [?] AMF / QSV paths (no hardware available)
+- [?] QSV: a tester's Intel computer starts and encodes; saving failed on duplicate decode times from the driver.
+      Decode times are now rebuilt (`timing.rs`). Verified with NVENC in Quick Sync mode, not on Intel
+- [?] AMF: surfaces tried out when the encoder opens, copied frames as fallback. Never run on AMD
+- [?] Laptops with two graphics chips: frames copied between them. Never run on one
+- [x] Sound and picture keep their offset in recordings with B-frames (`sound_keeps_its_place`); a recording cut off
+      by killing the app is still repaired
 - [ ] Software fallback recording (`h264_mf` / SVT-AV1) needs a GPU→CPU readback path
 - [x] Constant-frame-rate pacer (repeat unchanged frames by reference, skip ticks if behind; all counted)
 - [x] Fragmented MP4 writer on its own thread, bounded queue
