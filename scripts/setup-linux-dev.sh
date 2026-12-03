@@ -11,7 +11,8 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommen
     rsync xz-utils zip file patchelf \
     libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev \
     libpipewire-0.3-dev libva-dev libdrm-dev libgbm-dev \
-    mesa-va-drivers vainfo \n    gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
+    mesa-va-drivers vainfo \
+    gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
 
 if ! command -v "$HOME/.cargo/bin/cargo" >/dev/null; then
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal -c clippy,rustfmt
