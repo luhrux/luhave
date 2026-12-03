@@ -217,8 +217,8 @@ impl Lane {
             Resolution::Native => (display.0 & !1, display.1 & !1),
             Resolution::Fixed { width, height } => (width, height),
         };
-        let held = u32::from(v.advanced.lookahead_frames.unwrap_or(0))
-            + u32::from(v.advanced.b_frames.unwrap_or(0));
+        let held = luhave_media::setup::lookahead_frames(config.backend, &v.advanced)
+            + u32::from(v.advanced.b_frames.unwrap_or(3));
         let max_in_flight = MAX_IN_FLIGHT + held;
         let frames = if device.has_video() {
             // SAFETY: owned device reference; the device is multithread-protected.

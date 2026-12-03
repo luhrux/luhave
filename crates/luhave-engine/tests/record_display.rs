@@ -677,6 +677,16 @@ fn profile_settings_reach_the_file() {
         sizes.push(a.bitrate);
     }
     assert!(sizes[0] > sizes[1] * 1.5, "QP has an effect: {sizes:?}");
+
+    // This preset looks ahead on its own; `record` checks that no picture was dropped for it.
+    let (mut p, backend) = hw_profile("recording-high-1080p60", RateControl::Cqp { qp: 30 });
+    if backend == luhave_media::Backend::Nvenc {
+        p.video.advanced.preset = Some("p7".into());
+        let f = record(p, backend, "luhave-test-settings-p7.mp4", 4);
+        let errors = decode_errors(&f);
+        cleanup(&[&f]);
+        assert_eq!(errors, "");
+    }
 }
 
 /// The same for encoding on the processor, with the settings it has.

@@ -3,6 +3,8 @@
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+
+## [0.1.5] - 2026-12-03 (early test version)
 ### Added
 - Choose what to record: the main screen, another screen, one window, or the window of the game that is running.
   If it is not there, Luhave says so and waits instead of recording something else. If a recorded window is closed
@@ -13,11 +15,16 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - A setup when Luhave is started for the first time: it tests how fast the computer can record, suggests a picture
   size, and asks what to record. Nothing is recorded before it is finished or skipped. Settings → General opens it
   again; if you already use Luhave, nothing changes by itself.
+- An overlay in a corner of the screen shows how long a recording is, and short messages after a shortcut: clip
+  saved, microphone muted, or what went wrong. It is not in the recordings, takes no clicks and puts nothing into the
+  game. It cannot appear above games in exclusive fullscreen. Settings → Overlay turns it off or moves it.
 - Record only the game's sound, without music or voice chat. Needs Windows 10 version 2004 or newer.
 - Choose which speakers or headphones and which microphone to record.
 ### Fixed
 - When the default sound device changes, the recording follows it.
 - With NVIDIA graphics, the last half second before saving a replay or stopping a recording was missing.
+  Profiles with lookahead (also the presets p6 and p7) still need up to 0.7 seconds of it at 60 FPS.
+- With the NVIDIA presets p6 and p7, pictures could be dropped because too few were reserved.
 - After a window or screen changed its size, the old picture could stay until something moved.
 
 ## [0.1.4] - 2026-12-03 (early test version)

@@ -82,8 +82,9 @@ How the costs of Tauri are kept under control:
   while the engine keeps recording from the tray. It is recreated on demand.
 - **Svelte 5** compiles to small vanilla JS, with no virtual DOM. It has no heavy component
   library, uses system fonts plus one bundled variable font, and avoids blur and backdrop filters.
-- The in-game **overlay / notifications** use a small separate always-on-top window that
-  is created only when needed, or OS toasts. There is never an injected overlay.
+- The **overlay** (`luhave-overlay`) is a small native always-on-top window on its own thread, drawn with GDI, not a
+  second webview. It takes no clicks and no focus, and `WDA_EXCLUDEFROMCAPTURE` keeps it out of recordings; if
+  Windows refuses that (before 10 2004), it is not shown at all. There is never an injected overlay.
 
 Known Tauri limitations, which are documented and handled:
 - Linux WebKitGTK plays `<video>` through GStreamer. H.264 playback needs `gst-libav`
@@ -203,7 +204,7 @@ luhave-muxer thread
 
 ```
             Engine (one per app)
-              │ one WGC DisplayCapture + D3D11 device, started on first use, stopped when idle
+              │ one D3D11 device; one WGC capture per target, started on first use, stopped when idle
               ▼ capture callback → every lane
    Lane A (replay profile)            Lane B (recording profile, only if it differs)
    converter → surface pool           converter → surface pool
@@ -309,7 +310,13 @@ Audio sources (game/process loopback, system loopback, mic) — one thread each
    → float32 48 kHz → per-track volume → AAC/Opus encoder per track → same fan-out
 ```
 
-- One capture session feeds everything. If the replay and manual-recording profiles
+- **Feeds:** each thing being captured (`Target`: a screen or window) has one capture session. Replay and recording
+  share it if they follow the same target, and have their own otherwise.
+- **Pause:** the file is cut at keyframes requested from the encoder, so nothing is re-encoded. Sound moves by whole AAC
+  frames, and the remaining error is carried over instead of adding up (`pause.rs`).
+- **First start:** `setup_check` measures the real encoder at several sizes. It suggests the best one that is 3 times as
+  fast as needed (5 times on the processor, which also runs the game). Instant replay waits until the setup is done.
+- One capture session feeds everything that follows the same target. If the replay and manual-recording profiles
   are encoder-identical, **one encoder** feeds both sinks. Otherwise the pipeline
   splits after GPU conversion into two hardware encoder sessions. That costs
   encoder ASIC time, not game GPU time.

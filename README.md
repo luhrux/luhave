@@ -16,18 +16,21 @@ Test versions are on the [releases page](https://github.com/luhrux/luhave/releas
 
 ## Use
 
-1. Start Luhave. Instant replay runs right away and keeps running in the tray when you close the window.
+1. Start Luhave. The first time, it tests what your computer can record and asks a few questions. After that, instant
+   replay runs by itself and keeps running in the tray when you close the window.
 2. Play. Luhave recognizes the game and files your clips under it.
-3. Press **Alt+F10** to save the last 30 seconds, or **Alt+F9** to start and stop a recording.
+3. Press **Alt+F10** to save the last 30 seconds, or **Alt+Shift+F10** for the last 15. **Alt+F9** starts and stops a
+   recording, and **Alt+Shift+F9** pauses it. A small overlay shows what is going on; it is not in your clips.
 4. Press **Alt+F11** to take a screenshot. It is saved in `Pictures\Luhave` and shown on the **Screenshots** page.
 5. Watch, trim, rename and find clips on the **Clips** page. The files are normal MP4s in `Videos\Luhave`.
 
 | Want to… | Go to |
 |---|---|
 | Change length, quality or frame rate | Recording |
-| Record your microphone | Recording |
+| Choose the screen, window or game to record | Recording |
+| Record your microphone, or only the game's sound | Recording |
 | Add a game, ignore one, or give it its own quality | Games |
-| Change hotkeys, folders or colors | Settings |
+| Change hotkeys, the overlay, folders or colors | Settings |
 
 Luhave records the primary display unless you choose another screen, a window or the running game. It reads only the names of open windows and programs to recognize
 games. It never touches a game's memory or files.
@@ -44,7 +47,8 @@ Without a supported graphics card, Luhave encodes on the processor. That takes p
 stutters, choose 720p or 30 FPS in the profile. This is tested only with the graphics card switched off in
 Luhave, not on a computer without one.
 
-Missing: pausing a recording and recording only the game's sound. Games running as administrator are not tested.
+The overlay cannot appear above games in exclusive fullscreen; use borderless or windowed there. Games running as
+administrator are not tested.
 
 ## More
 

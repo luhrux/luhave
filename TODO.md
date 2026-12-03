@@ -79,7 +79,8 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
       control with timer and last-recording statistics, Home status, finished file added to the
       library (Clips refreshes via `library-changed`), recording finalised on app exit.
       Verified in the running app (10.5 s, 628/628 frames, no drops; appears in Clips)
-- [ ] Recording hotkey (Phase 6 global hotkeys), monitor selection, window capture
+- [x] Choice of screen, window or the running game's window
+- [x] Shorter clips when saving (buttons, own shortcut)
 - [x] Crash recovery: `recording-journal.json` lists started-but-not-registered recordings;
       at startup each is repaired by stream copy (stops at the first truncated packet, output
       has faststart), registered as "… (recovered)", and a notice is shown. Verified: hard kill
@@ -153,7 +154,10 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [x] Tests: key mapping for every accepted key; conflict detection; injected keypress fires (opt-in)
 - [ ] Not yet verified inside a real fullscreen game, or with a game running elevated: a non-elevated
       Luhave may not receive hotkeys while an elevated (admin) game has focus (Windows UIPI)
-- [ ] Remaining action: overlay
+- [x] Overlay (`luhave-overlay`, GDI, no web view): recording time and messages; shortcut hides it (none set by default).
+      Verified with pressed shortcuts: above a topmost window, keeps the focus, in no frame of a recording, works from the tray
+- [?] Overlay above a real game (borderless), on a second screen, with other scaling; Windows 10
+- [ ] Overlay in exclusive fullscreen: not possible without putting code into the game, so not planned
 - [ ] Linux: XGrabKey (X11), GlobalShortcuts portal (Wayland)
 
 ## Phase 7 — Game detection

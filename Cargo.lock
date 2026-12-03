@@ -2102,7 +2102,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "luhave"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "luhave-audio",
  "luhave-capture",
@@ -2128,7 +2128,7 @@ dependencies = [
 
 [[package]]
 name = "luhave-audio"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "luhave-core",
  "thiserror 2.0.21",
@@ -2139,7 +2139,7 @@ dependencies = [
 
 [[package]]
 name = "luhave-capture"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "thiserror 2.0.21",
  "tracing",
@@ -2148,7 +2148,7 @@ dependencies = [
 
 [[package]]
 name = "luhave-core"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "directories",
  "libc",
@@ -2159,7 +2159,7 @@ dependencies = [
 
 [[package]]
 name = "luhave-engine"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "luhave-audio",
  "luhave-capture",
@@ -2176,7 +2176,7 @@ dependencies = [
 
 [[package]]
 name = "luhave-games"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -2185,7 +2185,7 @@ dependencies = [
 
 [[package]]
 name = "luhave-hotkeys"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "luhave-settings",
  "thiserror 2.0.21",
@@ -2195,7 +2195,7 @@ dependencies = [
 
 [[package]]
 name = "luhave-library"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "rusqlite",
  "serde",
@@ -2206,7 +2206,7 @@ dependencies = [
 
 [[package]]
 name = "luhave-media"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "ffmpeg-sys-next",
  "luhave-settings",
@@ -2218,7 +2218,7 @@ dependencies = [
 
 [[package]]
 name = "luhave-overlay"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "tracing",
  "windows 0.101.0",
@@ -2226,7 +2226,7 @@ dependencies = [
 
 [[package]]
 name = "luhave-settings"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "serde",
  "tempfile",

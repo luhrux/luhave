@@ -208,10 +208,12 @@ pub(crate) unsafe fn configure(
             (*c).flags |= ff::AV_CODEC_FLAG_QSCALE as i32;
         }
     }
-    // Keyframes asked for (see `VideoEncoder::encode`) must be complete starting points. By default
-    // FFmpeg holds back all the pictures NVENC has room for: the last half second of a replay.
+    // Keyframes asked for (see `VideoEncoder::encode`) must be complete starting points.
     let always: &[(&'static str, String)] = match s.backend {
-        Backend::Nvenc => &[("forced-idr", "1".into()), ("delay", "4".into())],
+        Backend::Nvenc => &[
+            ("forced-idr", "1".into()),
+            ("delay", nvenc_delay(&s.advanced).to_string()),
+        ],
         Backend::Amf => &[("forced_idr", "1".into())],
         _ => &[],
     };
@@ -220,6 +222,30 @@ pub(crate) unsafe fn configure(
         opts.set(k, v).map_err(MediaError::Unsupported)?;
     }
     Ok(opts)
+}
+
+/// Pictures the encoder looks ahead with these settings.
+pub fn lookahead_frames(backend: Backend, a: &AdvancedVideo) -> u32 {
+    a.lookahead_frames.map_or_else(
+        || match (backend, a.preset.as_deref()) {
+            // What these presets use on their own (measured with driver and SDK of 2026).
+            (Backend::Nvenc, Some("p6")) => 16,
+            (Backend::Nvenc, Some("p7")) => 28,
+            _ => 0,
+        },
+        u32::from,
+    )
+}
+
+/// Pictures NVENC may hold back. By default FFmpeg uses all it has room for: the last half second
+/// of a replay. Lookahead needs some; with fewer, FFmpeg switches it off. That is also the only
+/// way to switch off the one of a preset.
+fn nvenc_delay(a: &AdvancedVideo) -> u32 {
+    match lookahead_frames(Backend::Nvenc, a) {
+        0 => 4,
+        // Presets use up to 3 B-frames.
+        n => n + u32::from(a.b_frames.unwrap_or(3)) + 5,
+    }
 }
 
 /// Open a configured context. Options the encoder does not know are an error.
@@ -271,7 +297,11 @@ pub fn check_settings(s: &VideoEncoderSettings, size: (u32, u32)) -> Result<Chec
     crate::log::install_log_bridge();
     crate::log::start_collecting_warnings();
     let result = test_encode(s, size, CHECK_TIME, |luma, _, n| luma.fill(16 + n as u8));
-    let warnings = crate::log::take_warnings();
+    let mut warnings = crate::log::take_warnings();
+    if s.advanced.lookahead_frames == Some(0) {
+        // Exactly what was asked for.
+        warnings.retain(|w| !w.contains("Lookahead not enabled"));
+    }
     match result {
         Ok(t) => Ok(CheckedSettings {
             encoder: t.encoder,
@@ -591,6 +621,24 @@ mod tests {
                 println!("{codec:?} {what}: {r:?}");
                 let r = r.unwrap_or_else(|e| panic!("{codec:?} {what}: {e}"));
                 assert!(r.warnings.is_empty(), "{codec:?} {what}: {:?}", r.warnings);
+            }
+        }
+        // Lookahead stays on in every combination, although few pictures are held back.
+        for codec in [VideoCodec::H264, VideoCodec::Hevc] {
+            for preset in ["p4", "p5", "p6", "p7"] {
+                for lookahead_frames in [None, Some(0), Some(1), Some(32)] {
+                    for b_frames in [None, Some(0), Some(4)] {
+                        let a = AdvancedVideo {
+                            preset: Some(preset.into()),
+                            lookahead_frames,
+                            b_frames,
+                            ..Default::default()
+                        };
+                        let r = check_settings(&nvenc(codec, a.clone()), (640, 360));
+                        let r = r.unwrap_or_else(|e| panic!("{codec:?} {a:?}: {e}"));
+                        assert!(r.warnings.is_empty(), "{codec:?} {a:?}: {:?}", r.warnings);
+                    }
+                }
             }
         }
         // Impossible values fail with a reason instead of being adjusted.
