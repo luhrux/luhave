@@ -286,11 +286,15 @@ pub async fn save_replay(app: AppHandle, seconds: Option<f64>) -> Result<ReplayU
     result.map(|()| ui_state(&app))
 }
 
-/// Hotkey path: save with the configured length, give audible feedback, update the UI.
-pub fn save_from_hotkey(app: &AppHandle) {
+/// Hotkey path: save with the configured (full or short) length, give audible feedback, update the UI.
+pub fn save_from_hotkey(app: &AppHandle, short: bool) {
     let app = app.clone();
+    let secs = short.then(|| {
+        let state = app.state::<crate::state::AppState>();
+        f64::from(state.settings().replay.short_secs)
+    });
     tauri::async_runtime::spawn_blocking(move || {
-        let result = save_blocking(&app, None);
+        let result = save_blocking(&app, secs);
         crate::hotkeys::feedback(&app, result.is_ok());
         match &result {
             Ok(()) => {

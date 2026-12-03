@@ -178,8 +178,10 @@ pub struct Capture {
 #[serde(default)]
 pub struct Replay {
     pub enabled: bool,
-    /// Seconds saved when the replay hotkey is pressed.
+    /// Seconds kept, and saved when the replay hotkey is pressed.
     pub duration_secs: u32,
+    /// Seconds saved by the hotkey for short clips.
+    pub short_secs: u32,
     /// Hard memory cap for the in-RAM replay buffer.
     pub max_memory_mb: u32,
     pub profile_id: String,
@@ -190,6 +192,7 @@ impl Default for Replay {
         Self {
             enabled: true,
             duration_secs: 30,
+            short_secs: 15,
             max_memory_mb: 1024,
             profile_id: String::new(),
         }
@@ -323,6 +326,7 @@ pub struct GameRule {
 #[serde(default)]
 pub struct Hotkeys {
     pub save_replay: Option<String>,
+    pub save_short_replay: Option<String>,
     pub toggle_recording: Option<String>,
     pub pause_recording: Option<String>,
     pub take_screenshot: Option<String>,
@@ -335,6 +339,7 @@ impl Default for Hotkeys {
     fn default() -> Self {
         Self {
             save_replay: Some("Alt+F10".into()),
+            save_short_replay: Some("Alt+Shift+F10".into()),
             toggle_recording: Some("Alt+F9".into()),
             pause_recording: Some("Alt+Shift+F9".into()),
             take_screenshot: Some("Alt+F11".into()),
@@ -347,9 +352,10 @@ impl Default for Hotkeys {
 
 impl Hotkeys {
     /// `(action name, binding)` pairs.
-    pub fn entries(&self) -> [(&'static str, Option<&str>); 7] {
+    pub fn entries(&self) -> [(&'static str, Option<&str>); 8] {
         [
             ("save_replay", self.save_replay.as_deref()),
+            ("save_short_replay", self.save_short_replay.as_deref()),
             ("toggle_recording", self.toggle_recording.as_deref()),
             ("pause_recording", self.pause_recording.as_deref()),
             ("take_screenshot", self.take_screenshot.as_deref()),
@@ -363,6 +369,7 @@ impl Hotkeys {
     pub fn label(action: &str) -> &'static str {
         match action {
             "save_replay" => "Save instant replay",
+            "save_short_replay" => "Save a short clip",
             "toggle_recording" => "Start / stop recording",
             "pause_recording" => "Pause / resume recording",
             "take_screenshot" => "Take screenshot",
@@ -500,6 +507,18 @@ impl Settings {
                 "replay.duration_secs",
                 format!(
                     "Replay length must be {}–{} seconds",
+                    REPLAY_DURATION_RANGE.start(),
+                    REPLAY_DURATION_RANGE.end()
+                ),
+            ));
+        }
+        if self.replay.short_secs < *REPLAY_DURATION_RANGE.start()
+            || self.replay.short_secs > *REPLAY_DURATION_RANGE.end()
+        {
+            out.push(issue(
+                "replay.short_secs",
+                format!(
+                    "Short clips must be {}–{} seconds long",
                     REPLAY_DURATION_RANGE.start(),
                     REPLAY_DURATION_RANGE.end()
                 ),

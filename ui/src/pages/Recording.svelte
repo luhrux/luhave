@@ -73,7 +73,7 @@
       <input type="checkbox" class="switch" bind:checked={s.replay.enabled} onchange={() => app.scheduleSave()} />
     </div>
     <div class="setting">
-      <div class="label"><span>Replay length</span><span class="hint">How much is saved when you press the replay hotkey.</span></div>
+      <div class="label"><span>Replay length</span><span class="hint">How much is kept, and saved when you press the replay shortcut.</span></div>
       <div class="row">
         <div class="segmented">
           {#each PRESET_DURATIONS as d (d)}
@@ -96,6 +96,15 @@
       </div>
     </div>
     {#if app.issueFor("replay.duration_secs")}<p class="field-error">{app.issueFor("replay.duration_secs")}</p>{/if}
+    <div class="setting">
+      <div class="label"><span>Short clips</span><span class="hint">How much the shortcut for short clips saves ({s.hotkeys.save_short_replay ?? "not set"}).</span></div>
+      <div class="row">
+        <input class="input num" class:invalid={!!app.issueFor("replay.short_secs")} type="number" min="5" max="1800" aria-label="Short clip length" bind:value={s.replay.short_secs} oninput={() => app.scheduleSave()} />
+        <span class="muted">s</span>
+      </div>
+    </div>
+    {#if app.issueFor("replay.short_secs")}<p class="field-error">{app.issueFor("replay.short_secs")}</p>
+    {:else if s.replay.short_secs > s.replay.duration_secs}<p class="warn-text hint">Longer than the replay length, so it saves the same.</p>{/if}
     <div class="setting">
       <div class="label">
         <span>Memory limit</span>

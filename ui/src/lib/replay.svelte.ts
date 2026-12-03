@@ -38,12 +38,13 @@ class Replay {
     }
   }
 
-  async save() {
+  /** Without `seconds`: everything that is kept. */
+  async save(seconds?: number) {
     if (this.saving) return;
     this.saving = true;
     this.saveError = null;
     try {
-      this.#set(await api.saveReplay());
+      this.#set(await api.saveReplay(seconds));
     } catch (e) {
       this.saveError = errorMessage(e);
     } finally {

@@ -55,6 +55,7 @@ export interface AudioSource {
 
 export interface Hotkeys {
   save_replay: string | null;
+  save_short_replay: string | null;
   toggle_recording: string | null;
   pause_recording: string | null;
   take_screenshot: string | null;
@@ -121,7 +122,7 @@ export interface Settings {
   };
   storage: { clips_dir: string | null; screenshots_dir: string | null };
   capture: { source: CaptureSource };
-  replay: { enabled: boolean; duration_secs: number; max_memory_mb: number; profile_id: string };
+  replay: { enabled: boolean; duration_secs: number; short_secs: number; max_memory_mb: number; profile_id: string };
   recording: { profile_id: string };
   screenshots: { format: "png" | "jpeg"; jpeg_quality: number; notify: boolean };
   audio: { game: AudioSource; system: AudioSource; microphone: AudioSource; separate_tracks: boolean };

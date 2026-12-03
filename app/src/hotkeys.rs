@@ -11,8 +11,9 @@ pub const HOTKEYS_STATE_EVENT: &str = "hotkeys-state";
 
 /// Actions that do something today. Others are saved but not registered, so a key press
 /// never silently does nothing while the UI claims it is bound.
-const IMPLEMENTED: [&str; 6] = [
+const IMPLEMENTED: [&str; 7] = [
     "save_replay",
+    "save_short_replay",
     "toggle_recording",
     "pause_recording",
     "take_screenshot",
@@ -162,7 +163,8 @@ pub fn feedback(app: &AppHandle, ok: bool) {
 #[cfg(windows)]
 fn dispatch(app: &AppHandle, action: &'static str) {
     match action {
-        "save_replay" => crate::replay::save_from_hotkey(app),
+        "save_replay" => crate::replay::save_from_hotkey(app, false),
+        "save_short_replay" => crate::replay::save_from_hotkey(app, true),
         "toggle_recording" => crate::recording::toggle_from_hotkey(app),
         "pause_recording" => crate::recording::toggle_pause_from_hotkey(app),
         "take_screenshot" => crate::screenshots::take_from_hotkey(app),

@@ -6,6 +6,7 @@
   import PageHeader from "../lib/PageHeader.svelte";
   import HotkeyInput from "../lib/HotkeyInput.svelte";
   import EncoderTable from "../lib/EncoderTable.svelte";
+  import { formatSeconds } from "../lib/format";
   import { hotkeys } from "../lib/hotkeys.svelte";
 
   const s = $derived(app.settings as Settings);
@@ -14,17 +15,19 @@
 
   const ACCENTS = ["#4f8cff", "#7c5cff", "#22c3a6", "#3ecf5b", "#f0b341", "#ff7a45", "#ff4d6d", "#e8eaed"];
 
-  const HOTKEY_LABELS: { key: keyof Hotkeys; label: string }[] = [
+  const HOTKEY_LABELS: { key: keyof Hotkeys; label: string }[] = $derived([
     { key: "save_replay", label: "Save instant replay" },
+    { key: "save_short_replay", label: `Save a short clip (last ${formatSeconds(s.replay.short_secs)})` },
     { key: "toggle_recording", label: "Start / stop recording" },
     { key: "pause_recording", label: "Pause / resume recording" },
     { key: "take_screenshot", label: "Take screenshot" },
     { key: "toggle_mic_mute", label: "Mute / unmute microphone" },
     { key: "open_app", label: "Open Luhave" },
     { key: "toggle_overlay", label: "Toggle recording overlay" },
-  ];
+  ]);
   const DEFAULT_HOTKEYS: Hotkeys = {
     save_replay: "Alt+F10",
+    save_short_replay: "Alt+Shift+F10",
     toggle_recording: "Alt+F9",
     pause_recording: "Alt+Shift+F9",
     take_screenshot: "Alt+F11",

@@ -12,6 +12,9 @@
   /** True when the memory cap, not the duration, limits the buffer. */
   const memLimited = $derived(!!s && s.buffered_secs + 1.5 < s.target_secs && s.buffered_bytes >= s.max_bytes * 0.95);
 
+  /** Shorter clips to offer next to the full length. */
+  const lengths = $derived([15, 30, 60, 120, 300, 600].filter((l) => l < (s?.target_secs ?? 0)));
+
   function enable() {
     if (!app.settings) return;
     app.settings.replay.enabled = true;
@@ -46,6 +49,14 @@
         </span>
       </div>
     </div>
+    {#if lengths.length > 0}
+      <div class="row shorter">
+        <span class="faint small">Or only the last</span>
+        {#each lengths as l (l)}
+          <button class="btn" disabled={replay.saving || s.buffered_secs < 0.5} onclick={() => replay.save(l)} aria-label="Save last {formatSeconds(l)}">{formatSeconds(l)}</button>
+        {/each}
+      </div>
+    {/if}
     {#if memLimited}
       <p class="warn small">The memory limit is reached before the full length. Raise it in Instant replay settings or lower the bitrate.</p>
     {/if}
@@ -69,6 +80,9 @@
   .main {
     flex-wrap: wrap;
     align-items: center;
+  }
+  .shorter {
+    flex-wrap: wrap;
   }
   .save {
     height: calc(var(--control-h) + 6px);
