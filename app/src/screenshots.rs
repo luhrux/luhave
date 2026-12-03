@@ -18,7 +18,13 @@ pub fn take_from_hotkey(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let result = take(&app);
-        crate::hotkeys::feedback(&app, result.is_ok());
+        crate::hotkeys::feedback(
+            &app,
+            result
+                .as_ref()
+                .map(|_| "Screenshot saved")
+                .map_err(String::as_str),
+        );
         if let Err(e) = result {
             tracing::warn!(error = %e, "screenshot failed");
             app.state::<AppState>().push_notice(e);

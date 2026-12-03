@@ -31,6 +31,7 @@ pub struct Settings {
     pub screenshots: Screenshots,
     pub audio: AudioSources,
     pub hotkeys: Hotkeys,
+    pub overlay: Overlay,
     pub games: Games,
     pub profiles: Vec<RecordingProfile>,
 }
@@ -54,6 +55,7 @@ impl Default for Settings {
             screenshots: Screenshots::default(),
             audio: AudioSources::default(),
             hotkeys: Hotkeys::default(),
+            overlay: Overlay::default(),
             games: Games::default(),
             profiles,
         }
@@ -281,6 +283,39 @@ impl Default for AudioSources {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OverlayCorner {
+    TopLeft,
+    #[default]
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+/// The status display above games.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Overlay {
+    pub enabled: bool,
+    pub corner: OverlayCorner,
+    /// Show how long a recording is.
+    pub recording: bool,
+    /// Show short messages after shortcuts.
+    pub messages: bool,
+}
+
+impl Default for Overlay {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            corner: OverlayCorner::default(),
+            recording: true,
+            messages: true,
+        }
+    }
+}
+
 /// Game detection. Games are recognised without any rule; rules add, rename, customise or
 /// exclude them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -375,7 +410,7 @@ impl Hotkeys {
             "take_screenshot" => "Take screenshot",
             "toggle_mic_mute" => "Mute / unmute microphone",
             "open_app" => "Open Luhave",
-            "toggle_overlay" => "Toggle recording overlay",
+            "toggle_overlay" => "Show / hide the overlay",
             _ => "another action",
         }
     }

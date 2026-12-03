@@ -127,6 +127,12 @@ export interface Settings {
   screenshots: { format: "png" | "jpeg"; jpeg_quality: number; notify: boolean };
   audio: { game: AudioSource; system: AudioSource; microphone: AudioSource; separate_tracks: boolean };
   hotkeys: Hotkeys;
+  overlay: {
+    enabled: boolean;
+    corner: "top_left" | "top_right" | "bottom_left" | "bottom_right";
+    recording: boolean;
+    messages: boolean;
+  };
   games: { enabled: boolean; replay_only_in_games: boolean; rules: GameRule[] };
   profiles: RecordingProfile[];
 }
@@ -327,10 +333,18 @@ export const THUMBNAIL_READY_EVENT = "thumbnail-ready";
 export const REPLAY_STATE_EVENT = "replay-state";
 export const HOTKEYS_STATE_EVENT = "hotkeys-state";
 
+export const OVERLAY_STATE_EVENT = "overlay-state";
+
+export interface OverlayState {
+  /** Why it cannot be shown on this computer. */
+  error: string | null;
+  hidden: boolean;
+}
+
 export interface HotkeyStatus {
   action: keyof Hotkeys;
   binding: string | null;
-  state: "active" | "in_use" | "failed" | "unbound" | "not_available";
+  state: "active" | "in_use" | "failed" | "unbound";
   message: string | null;
 }
 
@@ -443,6 +457,8 @@ export const api = {
   openScreenshot: (id: number) => invoke<boolean>("open_screenshot", { id }),
   revealScreenshot: (id: number) => invoke<void>("reveal_screenshot", { id }),
   deleteScreenshot: (id: number) => invoke<void>("delete_screenshot", { id }),
+  overlayState: () => invoke<OverlayState>("overlay_state"),
+  tryOverlay: () => invoke<void>("try_overlay"),
   encoderStatus: () => invoke<EncoderStatus>("encoder_status"),
   notices: () => invoke<string[]>("notices"),
   dismissNotices: () => invoke<void>("dismiss_notices"),

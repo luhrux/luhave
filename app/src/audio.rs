@@ -131,5 +131,13 @@ fn set_muted(app: &AppHandle, muted: bool) {
 pub fn toggle_mute_from_hotkey(app: &AppHandle) {
     let muted = ui_state(app).mic_muted;
     set_muted(app, !muted);
-    crate::hotkeys::feedback(app, true);
+    let recorded = app.state::<AppState>().settings().audio.microphone.enabled;
+    let text = if !recorded {
+        "The microphone is not recorded"
+    } else if muted {
+        "Microphone on"
+    } else {
+        "Microphone muted"
+    };
+    crate::hotkeys::feedback(app, Ok(text));
 }

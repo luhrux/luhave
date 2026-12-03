@@ -80,6 +80,17 @@ impl RecordingSlot {
         self.0.lock().unwrap_or_else(|p| p.into_inner())
     }
 
+    #[cfg(windows)]
+    pub fn for_overlay(&self) -> Option<luhave_overlay::Recording> {
+        self.lock()
+            .active
+            .as_ref()
+            .map(|a| luhave_overlay::Recording {
+                recorded: a.recorded,
+                since: a.running_since,
+            })
+    }
+
     pub fn state(&self) -> RecordingState {
         let inner = self.lock();
         let mut s = RecordingState {
@@ -101,6 +112,7 @@ impl RecordingSlot {
 }
 
 fn emit_state(app: &AppHandle) {
+    crate::overlay::refresh(app);
     let state = app.state::<RecordingSlot>().state();
     if let Err(e) = app.emit(RECORDING_STATE_EVENT, state) {
         tracing::warn!(error = %e, "could not emit recording state");
@@ -169,7 +181,12 @@ pub fn toggle_from_hotkey(app: &AppHandle) {
         } else {
             start_blocking(&app)
         };
-        crate::hotkeys::feedback(&app, result.is_ok());
+        let done = if was_active {
+            "Recording saved"
+        } else {
+            "Recording started"
+        };
+        crate::hotkeys::feedback(&app, result.as_ref().map(|()| done).map_err(String::as_str));
         app.state::<RecordingSlot>().lock().error = result.as_ref().err().cloned();
         if was_active && result.is_ok() {
             let _ = app.emit(LIBRARY_CHANGED_EVENT, ());
@@ -191,13 +208,11 @@ pub fn source(app: &AppHandle) -> Option<luhave_settings::CaptureSource> {
 pub fn stop_because(app: &AppHandle, reason: &str) {
     let result = stop_blocking(app);
     tracing::info!(reason, "recording stopped");
-    let notice = match &result {
-        Ok(()) => reason.to_owned(),
-        Err(e) => e.clone(),
-    };
-    app.state::<AppState>().push_notice(notice);
+    let result = result.as_ref().map(|()| reason).map_err(String::as_str);
+    crate::hotkeys::feedback(app, result);
+    app.state::<AppState>()
+        .push_notice(result.unwrap_or_else(|e| e).to_owned());
     crate::emit_notices(app);
-    crate::hotkeys::feedback(app, result.is_ok());
     let _ = app.emit(LIBRARY_CHANGED_EVENT, ());
     emit_state(app);
 }
@@ -217,7 +232,12 @@ pub fn toggle_pause_from_hotkey(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let result = set_paused(&app, None);
-        crate::hotkeys::feedback(&app, result.is_ok());
+        let done = if app.state::<RecordingSlot>().state().paused {
+            "Recording paused"
+        } else {
+            "Recording again"
+        };
+        crate::hotkeys::feedback(&app, result.as_ref().map(|()| done).map_err(String::as_str));
         emit_state(&app);
     });
 }

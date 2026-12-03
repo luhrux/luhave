@@ -296,7 +296,13 @@ pub fn save_from_hotkey(app: &AppHandle, short: bool) {
     });
     tauri::async_runtime::spawn_blocking(move || {
         let result = save_blocking(&app, secs);
-        crate::hotkeys::feedback(&app, result.is_ok());
+        crate::hotkeys::feedback(
+            &app,
+            result
+                .as_ref()
+                .map(|()| "Clip saved")
+                .map_err(String::as_str),
+        );
         match &result {
             Ok(()) => {
                 let _ = app.emit(LIBRARY_CHANGED_EVENT, ());

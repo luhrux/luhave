@@ -7,6 +7,7 @@ mod commands;
 mod games;
 mod hotkeys;
 mod logging;
+mod overlay;
 mod profiles;
 mod recording;
 mod recovery;
@@ -86,12 +87,15 @@ fn run() -> Result<(), String> {
         .manage(replay::ReplayControl::default())
         .manage(hotkeys::Hotkeys::default())
         .manage(games::GameWatcher::default())
+        .manage(overlay::OverlayControl::default())
         .manage(journal)
         .invoke_handler(tauri::generate_handler![
             commands::notices,
             commands::dismiss_notices,
             replay::replay_state,
             hotkeys::hotkeys_state,
+            overlay::overlay_state,
+            overlay::try_overlay,
             audio::audio_state,
             audio::set_mic_muted,
             audio::audio_devices,
@@ -148,6 +152,7 @@ fn run() -> Result<(), String> {
             #[cfg(windows)]
             source::spawn_watcher(app.handle().clone());
             spawn_encoder_probe(app.handle().clone());
+            overlay::init(app.handle());
             hotkeys::init(app.handle());
             clips::spawn_thumbnailer(app.handle().clone());
             recovery::spawn_recovery(app.handle().clone());

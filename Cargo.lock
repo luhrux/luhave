@@ -2112,6 +2112,7 @@ dependencies = [
  "luhave-hotkeys",
  "luhave-library",
  "luhave-media",
+ "luhave-overlay",
  "luhave-settings",
  "serde",
  "serde_json",
@@ -2213,6 +2214,14 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
+]
+
+[[package]]
+name = "luhave-overlay"
+version = "0.1.4"
+dependencies = [
+ "tracing",
+ "windows 0.101.0",
 ]
 
 [[package]]

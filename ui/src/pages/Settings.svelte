@@ -5,6 +5,7 @@
   import { app } from "../lib/state.svelte";
   import PageHeader from "../lib/PageHeader.svelte";
   import HotkeyInput from "../lib/HotkeyInput.svelte";
+  import OverlaySettings from "../lib/OverlaySettings.svelte";
   import EncoderTable from "../lib/EncoderTable.svelte";
   import { formatSeconds } from "../lib/format";
   import { hotkeys } from "../lib/hotkeys.svelte";
@@ -23,7 +24,7 @@
     { key: "take_screenshot", label: "Take screenshot" },
     { key: "toggle_mic_mute", label: "Mute / unmute microphone" },
     { key: "open_app", label: "Open Luhave" },
-    { key: "toggle_overlay", label: "Toggle recording overlay" },
+    { key: "toggle_overlay", label: "Show / hide the overlay" },
   ]);
   const DEFAULT_HOTKEYS: Hotkeys = {
     save_replay: "Alt+F10",
@@ -157,8 +158,7 @@
             {h.label}
             {#if st?.state === "active"}<span class="badge"><span class="dot ok"></span>Active</span>
             {:else if st?.state === "in_use"}<span class="badge warnb">Used by another app</span>
-            {:else if st?.state === "failed"}<span class="badge warnb">Not registered</span>
-            {:else if st?.state === "not_available"}<span class="badge">Not available yet</span>{/if}
+            {:else if st?.state === "failed"}<span class="badge warnb">Not registered</span>{/if}
           </span>
           {#if app.issueFor(`hotkeys.${h.key}`)}<span class="field-error">{app.issueFor(`hotkeys.${h.key}`)}</span>
           {:else if st?.message && (st.state === "in_use" || st.state === "failed")}<span class="field-error">{st.message}</span>{/if}
@@ -173,6 +173,11 @@
     <div class="row" style="justify-content: flex-end; margin-top: var(--space-2)">
       <button class="btn" onclick={() => ((s.hotkeys = { ...DEFAULT_HOTKEYS }), save())}>Reset to defaults</button>
     </div>
+  </section>
+
+  <section class="card">
+    <h2>Overlay</h2>
+    <OverlaySettings />
   </section>
 
   <section class="card">
