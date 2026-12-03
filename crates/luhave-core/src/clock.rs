@@ -1,6 +1,6 @@
 //! The engine clock: one monotonic timeline (µs since an epoch) shared by video frames
-//! (`Instant`) and audio buffers (QPC timestamps from WASAPI, in 100 ns units).
-//! Both are derived from the same hardware counter on Windows, so audio and video
+//! (`Instant`) and audio buffers (system counter timestamps, in 100 ns units).
+//! Both are derived from the same clock (QPC on Windows, `CLOCK_MONOTONIC` on Linux), so audio and video
 //! timestamps are directly comparable.
 
 use std::time::Instant;
@@ -8,7 +8,7 @@ use std::time::Instant;
 #[derive(Debug, Clone, Copy)]
 pub struct Clock {
     epoch: Instant,
-    /// QPC value at `epoch`, converted to 100 ns units (Windows); 0 elsewhere.
+    /// System counter at `epoch` in 100 ns units: QPC on Windows, `CLOCK_MONOTONIC` on Linux.
     epoch_qpc_100ns: i64,
 }
 
@@ -33,8 +33,8 @@ impl Clock {
         self.micros(Instant::now())
     }
 
-    /// Microseconds since the epoch for a QPC timestamp in 100 ns units (as returned by
-    /// WASAPI `GetBuffer`).
+    /// Microseconds since the epoch for a system counter value in 100 ns units (QPC as returned by
+    /// WASAPI `GetBuffer`; `CLOCK_MONOTONIC` on Linux).
     pub fn micros_from_qpc_100ns(&self, qpc_100ns: i64) -> i64 {
         (qpc_100ns - self.epoch_qpc_100ns) / 10
     }
@@ -64,9 +64,16 @@ fn qpc_100ns() -> i64 {
     ((count as i128) * 10_000_000 / freq as i128) as i64
 }
 
-#[cfg(not(windows))]
+/// `CLOCK_MONOTONIC`, which `Instant` and PipeWire use as well.
+#[cfg(unix)]
 fn qpc_100ns() -> i64 {
-    0
+    let mut t = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: valid out-pointer; this clock always exists.
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut t) };
+    t.tv_sec * 10_000_000 + t.tv_nsec / 100
 }
 
 #[cfg(test)]

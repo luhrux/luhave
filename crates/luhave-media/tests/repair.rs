@@ -45,7 +45,7 @@ fn ffmpeg() -> PathBuf {
         .join(exe)
 }
 
-/// 6 s, 30 fps test pattern, H.264 (Windows encoder), fragmented every keyframe (1 s).
+/// 6 s, 30 fps test pattern, H.264 (Windows encoder) or AV1, fragmented every keyframe (1 s).
 fn make_fragmented(path: &Path) {
     let st = Command::new(ffmpeg())
         .args([
@@ -59,7 +59,11 @@ fn make_fragmented(path: &Path) {
             "-t",
             "6",
         ])
-        .args(["-c:v", "h264_mf", "-b:v", "2M", "-g", "30"])
+        .args(if cfg!(windows) {
+            ["-c:v", "h264_mf", "-b:v", "2M", "-g", "30"]
+        } else {
+            ["-c:v", "libsvtav1", "-preset", "12", "-g", "30"]
+        })
         .args(["-movflags", "frag_keyframe+empty_moov+default_base_moof"])
         .arg(path)
         .status()
@@ -100,7 +104,10 @@ fn repairs_truncated_recording() {
     assert_eq!(decode_errors(&fixed), "", "repaired file decodes cleanly");
 
     let info = inspect(&fixed).unwrap();
-    assert_eq!(info.video_codec.as_deref(), Some("h264"));
+    assert_eq!(
+        info.video_codec.as_deref(),
+        Some(if cfg!(windows) { "h264" } else { "av1" })
+    );
     assert_eq!((info.width, info.height), (Some(640), Some(360)));
     assert!(
         info.duration_ms > 2_000 && info.duration_ms < 6_000,

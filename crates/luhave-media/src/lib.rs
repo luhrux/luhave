@@ -6,12 +6,10 @@
 //! answered by the encoder probe (Phase 3), which opens real encoder sessions.
 
 pub mod audio;
-#[cfg(windows)]
 pub mod cpu_convert;
 pub mod encoders;
 mod error;
 mod ffi;
-#[cfg(windows)]
 pub mod hw;
 pub mod image;
 mod log;
@@ -22,6 +20,8 @@ pub mod remux;
 pub mod setup;
 pub mod thumb;
 mod timing;
+#[cfg(target_os = "linux")]
+mod vaapi;
 
 pub use error::{MediaError, Result};
 
@@ -155,9 +155,8 @@ mod tests {
             "libsvtav1",
             "aac",
         ] {
-            #[cfg(not(windows))]
-            if name.ends_with("_amf") {
-                continue;
+            if cfg!(not(windows)) && name.ends_with("_amf") {
+                continue; // AMD cards use VA-API there
             }
             assert!(enc.iter().any(|e| e == name), "missing encoder {name}");
         }

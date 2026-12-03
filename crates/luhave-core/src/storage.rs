@@ -72,10 +72,10 @@ mod imp {
         }
         // SAFETY: statvfs returned success, so the struct is initialised.
         let st = unsafe { st.assume_init() };
-        let frsize = st.f_frsize as u64;
+        let frsize = st.f_frsize;
         Ok(DiskSpace {
-            available: st.f_bavail as u64 * frsize,
-            total: st.f_blocks as u64 * frsize,
+            available: st.f_bavail * frsize,
+            total: st.f_blocks * frsize,
         })
     }
 }

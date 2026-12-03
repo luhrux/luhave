@@ -31,6 +31,19 @@ impl CaptureError {
 
 pub type Result<T> = std::result::Result<T, CaptureError>;
 
+/// Where a picture of size `input` goes within `output` without being distorted, as (x, y, width,
+/// height), all even for the halved colour resolution. The rest stays black.
+pub fn placement(input: (u32, u32), output: (u32, u32)) -> (u32, u32, u32, u32) {
+    let (iw, ih) = (f64::from(input.0.max(1)), f64::from(input.1.max(1)));
+    let (ow, oh) = (f64::from(output.0), f64::from(output.1));
+    let scale = (ow / iw).min(oh / ih);
+    let w = ((iw * scale).round() as u32) & !1;
+    let h = ((ih * scale).round() as u32) & !1;
+    let x = (output.0.saturating_sub(w) / 2) & !1;
+    let y = (output.1.saturating_sub(h) / 2) & !1;
+    (x, y, w, h)
+}
+
 #[cfg(windows)]
 pub mod windows_wgc;
 

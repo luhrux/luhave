@@ -64,7 +64,7 @@
       duration = o.clip.duration_ms / 1000;
       // The query makes the address unique per clip: a new file can reuse a deleted one's name,
       // and the web view must not mix in cached data of the old one.
-      if (o.file_exists) src = `${convertFileSrc(o.clip.path)}?clip=${o.clip.id}-${o.clip.created_at_ms}`;
+      if (o.file_exists) src = `${o.url ?? convertFileSrc(o.clip.path)}?clip=${o.clip.id}-${o.clip.created_at_ms}`;
       else problem = `The file is missing. It was moved or deleted outside Luhave: ${o.clip.path}`;
     } catch (e) {
       problem = errorMessage(e);

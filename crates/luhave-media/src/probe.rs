@@ -223,18 +223,13 @@ pub fn probe_one(codec: VideoCodec, backend: Backend) -> EncoderProbe {
             },
         );
     }
-    if backend == Backend::Vaapi {
-        let reason = if cfg!(target_os = "linux") {
-            "VA-API probing needs GPU frame contexts and is implemented with Linux capture (Phase 3)."
-        } else {
-            "VA-API is only available on Linux."
-        };
+    if backend == Backend::Vaapi && cfg!(not(target_os = "linux")) {
         return empty_probe(
             codec,
             backend,
             Some(name),
             ProbeStatus::NotProbed {
-                reason: reason.into(),
+                reason: "VA-API is only available on Linux.".into(),
             },
         );
     }
@@ -279,7 +274,12 @@ pub fn probe_one(codec: VideoCodec, backend: Backend) -> EncoderProbe {
         probe.levels = option_constants(enc, "level");
     }
     curate(&mut probe);
-    let Some(pix) = input_format(&probe.pixel_formats) else {
+    let pix = if backend == Backend::Vaapi {
+        Some(ff::AVPixelFormat::AV_PIX_FMT_VAAPI)
+    } else {
+        input_format(&probe.pixel_formats)
+    };
+    let Some(pix) = pix else {
         probe.status = ProbeStatus::NotProbed {
             reason: format!("{name} needs GPU input frames; tested together with capture"),
         };
@@ -491,6 +491,16 @@ fn test_encode_inner(
             (*c).flags |= ff::AV_CODEC_FLAG_QSCALE as i32;
         }
     }
+    #[cfg(target_os = "linux")]
+    let surfaces = if pix == ff::AVPixelFormat::AV_PIX_FMT_VAAPI {
+        let s = crate::vaapi::Surfaces::new((PROBE_W as u32, PROBE_H as u32))
+            .map_err(|e| e.to_string())?;
+        // SAFETY: fresh context.
+        unsafe { s.attach(c) };
+        Some(s)
+    } else {
+        None
+    };
     let mut opts = Dict::new();
     for (k, v) in &rc.options {
         opts.set(k, v)?;
@@ -513,7 +523,12 @@ fn test_encode_inner(
     // SAFETY: f is a fresh frame; after av_frame_get_buffer the data planes are allocated
     // with the given linesizes for `height` rows (chroma planes: height/2 for 4:2:0).
     unsafe {
-        (*f).format = pix as i32;
+        // VA-API frames are copied from this one.
+        (*f).format = if pix == ff::AVPixelFormat::AV_PIX_FMT_VAAPI {
+            ff::AVPixelFormat::AV_PIX_FMT_NV12 as i32
+        } else {
+            pix as i32
+        };
         (*f).width = PROBE_W;
         (*f).height = PROBE_H;
         let r = ff::av_frame_get_buffer(f, 0);
@@ -536,6 +551,14 @@ fn test_encode_inner(
         }
         (*f).pts = 0;
     }
+
+    #[cfg(target_os = "linux")]
+    let frame = match &surfaces {
+        // SAFETY: a filled NV12 frame.
+        Some(s) => unsafe { s.upload(f) }.map_err(|e| e.to_string())?,
+        None => frame,
+    };
+    let f = frame.0;
 
     let pkt = Packet::new().ok_or("could not allocate packet")?;
     // SAFETY: valid opened context, frame and packet.
@@ -571,6 +594,8 @@ fn test_encode_inner(
 mod tests {
     use super::*;
 
+    /// There is none for Linux, which is explained like the missing codecs below.
+    #[cfg(windows)]
     #[test]
     fn software_h264_always_works() {
         let p = probe_one(VideoCodec::H264, Backend::Software);
@@ -585,7 +610,8 @@ mod tests {
 
     #[test]
     fn other_software_codecs_are_explained() {
-        for codec in [VideoCodec::Hevc, VideoCodec::Av1] {
+        let h264 = cfg!(not(windows)).then_some(VideoCodec::H264);
+        for codec in [VideoCodec::Hevc, VideoCodec::Av1].into_iter().chain(h264) {
             let p = probe_one(codec, Backend::Software);
             assert!(matches!(p.status, ProbeStatus::NotCompiled { .. }));
         }
@@ -595,7 +621,8 @@ mod tests {
     fn full_probe_and_resolution() {
         let r = probe_all();
         assert_eq!(r.encoders.len(), 15);
-        // Auto always resolves for H.264 (software fallback exists).
+        // Auto always resolves for H.264 on Windows (software fallback exists).
+        #[cfg(windows)]
         assert!(matches!(
             r.resolve(VideoCodec::H264, EncoderChoice::Auto),
             Resolved::Ok { .. }

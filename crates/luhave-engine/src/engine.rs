@@ -4,13 +4,16 @@
 //! Lock order (never violated): engine `inner` → audio outputs → lane sinks → a sink →
 //! the replay ring.
 
+// `Target` can be copied on Windows, but not on Linux.
+#![cfg_attr(windows, allow(clippy::clone_on_copy))]
+
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
-use luhave_capture::{CaptureOptions, D3dDevice, DisplayCapture, Target};
+use luhave_capture::{CaptureOptions, DisplayCapture, Target};
 use luhave_core::clock::Clock;
 use luhave_media::Backend;
 use luhave_media::mux::{Mp4Muxer, MuxLayout};
@@ -19,6 +22,7 @@ use luhave_settings::{AudioCodec, RecordingProfile};
 use serde::Serialize;
 
 use crate::audio::{AudioPipeline, AudioSettings, AudioSourceStatus, DeviceSettings};
+use crate::convert::Device;
 use crate::lane::{Lane, LaneConfig, StatsSnapshot, lock};
 use crate::packet::StreamKey;
 use crate::ring::ReplayRing;
@@ -145,7 +149,7 @@ impl Feed {
 #[derive(Default)]
 struct Inner {
     /// Shared by all feeds; released with the last one.
-    device: Option<D3dDevice>,
+    device: Option<Device>,
     feeds: Vec<Feed>,
     audio: Option<AudioPipeline>,
     replay: Option<ReplayState>,
@@ -222,7 +226,7 @@ impl Engine {
     /// changes. So every new lane needs a capture that starts after it is connected; otherwise it
     /// would record nothing until something moves.
     fn start_capture(
-        device: &D3dDevice,
+        device: &Device,
         target: Target,
         lanes: &Arc<RwLock<Vec<Arc<Lane>>>>,
     ) -> Result<DisplayCapture> {
@@ -234,10 +238,10 @@ impl Engine {
                 capture_cursor: true,
                 min_update_interval_100ns: None,
             },
-            move |tex, _time| {
+            move |picture, _time| {
                 let lanes = lanes.read().unwrap_or_else(|e| e.into_inner());
                 for lane in lanes.iter() {
-                    lane.on_frame(tex);
+                    lane.on_frame(picture);
                 }
             },
         )?)
@@ -258,11 +262,11 @@ impl Engine {
         let size = target.capture_size()?;
         let device = match &inner.device {
             Some(d) => d.clone(),
-            None => D3dDevice::new()?,
+            None => Device::new()?,
         };
         let lane = Lane::start(&device, size, config.clone(), self.clock)?;
         let lanes = Arc::new(RwLock::new([running, vec![lane.clone()]].concat()));
-        let capture = match Self::start_capture(&device, target, &lanes) {
+        let capture = match Self::start_capture(&device, target.clone(), &lanes) {
             Ok(c) => c,
             Err(e) => {
                 let _ = lane.stop();
@@ -314,7 +318,7 @@ impl Engine {
             .feeds
             .iter()
             .find(|f| f.lanes().iter().any(|l| Arc::ptr_eq(l, lane)))
-            .map(|f| f.target)
+            .map(|f| f.target.clone())
     }
 
     /// What the replay buffer records right now.
@@ -337,8 +341,8 @@ impl Engine {
             return Ok(());
         };
         for f in inner.feeds.iter_mut().filter(|f| f.target == old) {
-            f._capture = Self::start_capture(&device, new, &f.lanes)?;
-            f.target = new;
+            f._capture = Self::start_capture(&device, new.clone(), &f.lanes)?;
+            f.target = new.clone();
             tracing::info!(?old, ?new, "recording another display or window");
         }
         Ok(())

@@ -11,3 +11,7 @@ LUHAVE_SUPPORT_URL = "https://ko-fi.com/luhrux"
 # Packaged builds ship the DLLs next to luhave.exe instead.
 [target.x86_64-pc-windows-msvc]
 runner = "scripts/run-with-ffmpeg.cmd"
+
+# The same on Linux, with LD_LIBRARY_PATH.
+[target.x86_64-unknown-linux-gnu]
+runner = "scripts/run-with-ffmpeg.sh"

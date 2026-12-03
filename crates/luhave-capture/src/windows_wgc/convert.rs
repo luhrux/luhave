@@ -36,32 +36,13 @@ unsafe impl Send for Converter {}
 
 /// Destination rectangle that fits `input` into `output` preserving aspect ratio (letterbox).
 pub(crate) fn fit_rect(input: (u32, u32), output: (u32, u32)) -> RECT {
-    let (iw, ih) = (f64::from(input.0.max(1)), f64::from(input.1.max(1)));
-    let (ow, oh) = (f64::from(output.0), f64::from(output.1));
-    let scale = (ow / iw).min(oh / ih);
-    // Even sizes/offsets for 4:2:0 chroma alignment.
-    let w = ((iw * scale).round() as i32) & !1;
-    let h = ((ih * scale).round() as i32) & !1;
-    let x = (((ow as i32) - w) / 2) & !1;
-    let y = (((oh as i32) - h) / 2) & !1;
+    let (x, y, w, h) = crate::placement(input, output);
     RECT {
-        left: x,
-        top: y,
-        right: x + w,
-        bottom: y + h,
+        left: x as i32,
+        top: y as i32,
+        right: (x + w) as i32,
+        bottom: (y + h) as i32,
     }
-}
-
-/// Where a picture of size `input` goes within `output`, as (x, y, width, height), all even. Same as
-/// what [`Converter`] does, for converting on the processor.
-pub fn placement(input: (u32, u32), output: (u32, u32)) -> (u32, u32, u32, u32) {
-    let r = fit_rect(input, output);
-    (
-        r.left as u32,
-        r.top as u32,
-        (r.right - r.left) as u32,
-        (r.bottom - r.top) as u32,
-    )
 }
 
 impl Converter {

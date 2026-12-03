@@ -64,6 +64,9 @@ pub fn ffmpeg_encoder_name(
         (H264, Nvenc) => "h264_nvenc",
         (Hevc, Nvenc) => "hevc_nvenc",
         (Av1, Nvenc) => "av1_nvenc",
+        (_, Amf) if cfg!(not(windows)) => {
+            return Err("On Linux, AMD cards encode through VA-API.");
+        }
         (H264, Amf) => "h264_amf",
         (Hevc, Amf) => "hevc_amf",
         (Av1, Amf) => "av1_amf",
@@ -74,7 +77,12 @@ pub fn ffmpeg_encoder_name(
         (Hevc, Vaapi) => "hevc_vaapi",
         (Av1, Vaapi) => "av1_vaapi",
         // Part of Windows, so Luhave ships no H.264 encoder itself (see ARCHITECTURE.md 2.10).
-        (H264, Software) => "h264_mf",
+        (H264, Software) if cfg!(windows) => "h264_mf",
+        (H264, Software) => {
+            return Err(
+                "Linux has no H.264 encoder for the processor that Luhave may ship: the common one (x264) is GPL-licensed. A graphics card with an encoder is needed.",
+            );
+        }
         // SVT-AV1 is in the bundled FFmpeg, but at 1080p60 it needs nearly a whole 12-thread
         // processor (measured), so it could not keep up next to a game.
         (Av1, Software) => {

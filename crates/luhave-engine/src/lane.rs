@@ -6,16 +6,14 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use luhave_capture::windows_wgc::{Readback, Texture, placement, texture_size};
-use luhave_capture::{Converter, D3dDevice};
 use luhave_core::clock::Clock;
 use luhave_media::Backend;
-use luhave_media::cpu_convert::{CpuConverter, Placement};
 use luhave_media::hw::{
     EncodedPacket, FramePool, HwFrame, StreamParams, VideoEncoder, VideoEncoderSettings,
 };
 use luhave_settings::{Resolution, VideoSettings};
 
+use crate::convert::{Convert, Device, Picture, frame_pool, picture_size};
 use crate::packet::{StreamKey, TimedPacket};
 use crate::sinks::{SharedSink, lock_sink};
 use crate::{EngineError, Result};
@@ -129,60 +127,6 @@ impl Sinks {
     }
 }
 
-/// Scales a captured picture to the output size and converts its colours.
-enum Convert {
-    Gpu(Converter),
-    Processor {
-        converter: CpuConverter,
-        /// Reused for every picture.
-        copy: Option<Readback>,
-    },
-}
-
-impl Convert {
-    fn new(device: &D3dDevice, input: (u32, u32), output: (u32, u32), fps: u32) -> Result<Self> {
-        if device.has_video() {
-            return Ok(Self::Gpu(Converter::new(device, input, output, fps)?));
-        }
-        let (x, y, width, height) = placement(input, output);
-        let place = Placement {
-            x,
-            y,
-            width,
-            height,
-        };
-        Ok(Self::Processor {
-            converter: CpuConverter::new(input, output, place)?,
-            copy: None,
-        })
-    }
-
-    fn input_size(&self) -> (u32, u32) {
-        match self {
-            Self::Gpu(c) => c.input_size(),
-            Self::Processor { converter, .. } => converter.input_size(),
-        }
-    }
-
-    fn convert(&mut self, device: &D3dDevice, tex: &Texture, out: &HwFrame) -> Result<()> {
-        match self {
-            // SAFETY: out is a live render-target surface on the same device (lanes on a device
-            // with video functions use GPU frames), and outlives the call.
-            Self::Gpu(c) => Ok(unsafe { c.convert(tex, out.texture(), out.slice()) }?),
-            Self::Processor { converter, copy } => {
-                let copy = match copy {
-                    Some(c) => {
-                        c.update(device, tex)?;
-                        c
-                    }
-                    None => copy.insert(Readback::start(device, tex)?),
-                };
-                Ok(copy.read(device, |px, stride| converter.convert(px, stride, out))??)
-            }
-        }
-    }
-}
-
 pub(crate) struct Lane {
     pub config: LaneConfig,
     pub out_size: (u32, u32),
@@ -191,7 +135,7 @@ pub(crate) struct Lane {
     pub stream: Arc<StreamParams>,
     pub stats: LaneStats,
     clock: Clock,
-    device: D3dDevice,
+    device: Device,
     frames: FramePool,
     converter: Mutex<Option<Convert>>,
     latest: Mutex<Option<HwFrame>>,
@@ -203,7 +147,7 @@ pub(crate) struct Lane {
 
 impl Lane {
     pub fn start(
-        device: &D3dDevice,
+        device: &Device,
         display: (u32, u32),
         config: LaneConfig,
         clock: Clock,
@@ -219,21 +163,7 @@ impl Lane {
         };
         let held = luhave_media::setup::lookahead_frames(config.backend, &v.advanced)
             + u32::from(v.advanced.b_frames.unwrap_or(3));
-        let max_in_flight = MAX_IN_FLIGHT + held;
-        let frames = if device.has_video() {
-            // SAFETY: owned device reference; the device is multithread-protected.
-            unsafe {
-                FramePool::new(
-                    device.new_raw_device_ref(),
-                    device.vendor_id(),
-                    out_size.0,
-                    out_size.1,
-                    max_in_flight,
-                )
-            }
-        } else {
-            FramePool::in_memory(out_size.0, out_size.1, max_in_flight)
-        }?;
+        let frames = frame_pool(device, out_size, MAX_IN_FLIGHT + held)?;
         let encoder = VideoEncoder::new(
             &VideoEncoderSettings {
                 codec: v.codec,
@@ -282,7 +212,7 @@ impl Lane {
 
     /// Capture callback: convert the new screen frame into a fresh surface and make it the
     /// latest frame. Never blocks on the encoder.
-    pub fn on_frame(&self, tex: &Texture) {
+    pub fn on_frame(&self, picture: &Picture) {
         if self.stop.load(Ordering::Relaxed) {
             return;
         }
@@ -292,7 +222,7 @@ impl Lane {
             return;
         };
         let mut conv = lock(&self.converter);
-        let input = texture_size(tex);
+        let input = picture_size(picture);
         if conv.as_ref().map(Convert::input_size) != Some(input) {
             *conv = match Convert::new(&self.device, input, self.out_size, self.fps) {
                 Ok(c) => Some(c),
@@ -304,7 +234,7 @@ impl Lane {
             };
         }
         let Some(c) = conv.as_mut() else { return };
-        if let Err(e) = c.convert(&self.device, tex, &hw) {
+        if let Err(e) = c.convert(&self.device, picture, &hw) {
             if self.stats.convert_errors.fetch_add(1, Ordering::Relaxed) == 0 {
                 tracing::error!(error = %e, "converting a picture failed");
             }

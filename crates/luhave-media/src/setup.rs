@@ -295,6 +295,11 @@ const CHECK_TIME: Duration = Duration::from_millis(1500);
 /// Open a real encoder session with exactly these settings and encode test frames.
 pub fn check_settings(s: &VideoEncoderSettings, size: (u32, u32)) -> Result<CheckedSettings> {
     crate::log::install_log_bridge();
+    #[cfg(target_os = "linux")]
+    if s.backend == Backend::Vaapi {
+        // Its warnings are not about these settings.
+        let _ = crate::vaapi::card();
+    }
     crate::log::start_collecting_warnings();
     let result = test_encode(s, size, CHECK_TIME, |luma, _, n| luma.fill(16 + n as u8));
     let mut warnings = crate::log::take_warnings();
@@ -351,10 +356,18 @@ fn test_encode(
     }
     let ctx = CodecContext::new(enc).ok_or_else(oom)?;
     let c = ctx.0;
+    #[cfg(target_os = "linux")]
+    let surfaces = (s.backend == Backend::Vaapi)
+        .then(|| crate::vaapi::Surfaces::new(size))
+        .transpose()?;
     // SAFETY: fresh context that we own.
     unsafe {
         let opts = configure(c, s, size)?;
         (*c).pix_fmt = ff::AVPixelFormat::AV_PIX_FMT_NV12;
+        #[cfg(target_os = "linux")]
+        if let Some(s) = &surfaces {
+            s.attach(c);
+        }
         open(c, enc, name, opts)?;
     }
 
@@ -389,6 +402,13 @@ fn test_encode(
             } else {
                 ptr::null() // flush
             };
+            #[cfg(target_os = "linux")]
+            let uploaded = match &surfaces {
+                Some(s) if !input.is_null() => Some(s.upload(input)?),
+                _ => None,
+            };
+            #[cfg(target_os = "linux")]
+            let input = uploaded.as_ref().map_or(input, |u| u.0 as *const _);
             loop {
                 let sent = ff::avcodec_send_frame(c, input);
                 let retry = sent == ff::AVERROR(ff::EAGAIN);
@@ -457,15 +477,20 @@ mod tests {
     /// and Intel ones that cannot be opened on a machine without that hardware.
     #[test]
     fn option_names_exist_in_ffmpeg() {
-        for backend in [Backend::Nvenc, Backend::Amf, Backend::Qsv] {
+        let own = if cfg!(windows) {
+            Backend::Amf
+        } else {
+            Backend::Vaapi
+        };
+        for backend in [Backend::Nvenc, own, Backend::Qsv] {
             for codec in CODECS {
                 let sup = advanced_support(backend, codec);
                 let a = AdvancedVideo {
-                    preset: Some("x".into()),
+                    preset: (backend != Backend::Vaapi).then(|| "x".into()),
                     // FFmpeg's av1_nvenc has no profile option.
                     profile: ((backend, codec) != (Backend::Nvenc, VideoCodec::Av1))
                         .then(|| "x".into()),
-                    level: (backend != Backend::Qsv).then(|| "x".into()),
+                    level: matches!(backend, Backend::Nvenc | Backend::Amf).then(|| "x".into()),
                     lookahead_frames: sup.lookahead.then_some(8),
                     spatial_aq: sup.spatial_aq.then_some(true),
                     temporal_aq: sup.temporal_aq.then_some(true),
@@ -496,6 +521,35 @@ mod tests {
                     };
                     assert!(found, "{name:?} has no option {key}");
                 }
+            }
+        }
+    }
+
+    /// Opt-in (needs a VA-API encoder): `LUHAVE_EXPECT_VAAPI=1 cargo test`, with HEVC `=hevc`. (In WSL,
+    /// with LIBVA_DRIVER_NAME and GALLIUM_DRIVER=d3d12, HEVC hangs in the driver, also with ffmpeg.)
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn vaapi_encodes_with_the_usual_settings() {
+        let Some(expect) = std::env::var_os("LUHAVE_EXPECT_VAAPI") else {
+            return;
+        };
+        let hevc = (expect == "hevc").then_some(VideoCodec::Hevc);
+        for codec in [VideoCodec::H264].into_iter().chain(hevc) {
+            for rate_control in [
+                nvenc(codec, AdvancedVideo::default()).rate_control,
+                RateControl::Cbr {
+                    bitrate_kbps: 12_000,
+                },
+                RateControl::Cqp { qp: 22 },
+            ] {
+                let s = VideoEncoderSettings {
+                    backend: Backend::Vaapi,
+                    rate_control,
+                    ..nvenc(codec, AdvancedVideo::default())
+                };
+                let r = check_settings(&s, (1920, 1080));
+                println!("{s:?}: {r:?}");
+                assert!(r.is_ok_and(|r| r.warnings.is_empty()));
             }
         }
     }

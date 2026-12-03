@@ -1,6 +1,8 @@
-//! Video encoding from D3D11 GPU surfaces, or from system memory (Windows).
+//! Video encoding from D3D11 GPU surfaces (Windows), or from system memory.
 //!
-//! [`FramePool`] is an FFmpeg pool of NV12 texture-array slices on the capture device.
+//! On Linux, frames are always in system memory for now.
+//!
+//! On Windows, [`FramePool`] is an FFmpeg pool of NV12 texture-array slices on the capture device.
 //! The capture side renders into a slice ([`HwFrame::texture`]/[`HwFrame::slice`]) and the
 //! frame goes to [`VideoEncoder`] without ever touching system memory. Exceptions that copy
 //! each frame: Quick Sync (FFmpeg's encoder does not take D3D11 surfaces), an encoder on another
@@ -9,6 +11,7 @@
 //! Without a usable graphics card, the pool holds frames in system memory from the start
 //! ([`FramePool::in_memory`]).
 
+#[cfg(windows)]
 use std::os::raw::c_void;
 use std::ptr;
 use std::sync::Arc;
@@ -23,12 +26,14 @@ use crate::setup::{configure, open};
 use crate::timing::{DecodeTimes, reorder_delay};
 
 /// `D3D11_BIND_RENDER_TARGET`: the GPU video processor writes into pool surfaces.
+#[cfg(windows)]
 const D3D11_BIND_RENDER_TARGET: u32 = 0x20;
 
 /// Release a COM object given as a raw pointer (IUnknown vtable slot 2).
 ///
 /// # Safety
 /// `p` must be a valid COM interface pointer that the caller owns a reference to.
+#[cfg(windows)]
 unsafe fn com_release(p: *mut c_void) {
     type ReleaseFn = unsafe extern "system" fn(*mut c_void) -> u32;
     // SAFETY: every COM interface starts with a pointer to a vtable whose third entry is Release.
@@ -66,6 +71,7 @@ impl FramePool {
     /// # Safety
     /// `device` must be an owned reference to a valid `ID3D11Device*` (FFmpeg takes
     /// ownership and releases it). The device must have multithread protection enabled.
+    #[cfg(windows)]
     pub unsafe fn new(
         device: *mut c_void,
         vendor: u32,
@@ -305,12 +311,14 @@ impl HwFrame {
     }
 
     /// The `ID3D11Texture2D*` (texture array) backing this frame.
+    #[cfg(windows)]
     pub fn texture(&self) -> *mut c_void {
         // SAFETY: D3D11 hw frames store the texture in data[0].
         unsafe { (*self.0.0).data[0] as *mut c_void }
     }
 
     /// Array slice index within [`Self::texture`].
+    #[cfg(windows)]
     pub fn slice(&self) -> u32 {
         // SAFETY: D3D11 hw frames store the slice index in data[1].
         unsafe { (*self.0.0).data[1] as usize as u32 }
@@ -336,6 +344,9 @@ pub struct VideoEncoder {
     copy_frames: bool,
     /// Replaces the encoder's own decode times if they cannot be trusted.
     decode_times: Option<DecodeTimes>,
+    /// The encoder takes surfaces that frames are copied into.
+    #[cfg(target_os = "linux")]
+    surfaces: Option<crate::vaapi::Surfaces>,
 }
 
 /// PCI vendor of the graphics cards an encoder runs on.
@@ -368,7 +379,7 @@ impl VideoEncoder {
     /// Open an encoder fed from `frames`. Every requested setting is applied or
     /// the call fails; nothing is silently dropped.
     pub fn new(s: &VideoEncoderSettings, frames: &FramePool) -> Result<Self> {
-        if s.backend == Backend::Vaapi {
+        if s.backend == Backend::Vaapi && cfg!(not(target_os = "linux")) {
             return Err(MediaError::Unsupported("VA-API is Linux-only".into()));
         }
         if frames.is_in_memory() || like_quick_sync() || needs_copy(s.backend, frames.vendor) {
@@ -420,6 +431,10 @@ impl VideoEncoder {
         let c = ctx.0;
         let (w, h) = frames.size();
         let fps = s.fps.max(1);
+        #[cfg(target_os = "linux")]
+        let surfaces = (s.backend == Backend::Vaapi)
+            .then(|| crate::vaapi::Surfaces::new((w, h)))
+            .transpose()?;
         // SAFETY: c is a fresh context we own; frames.frames is a valid frames context.
         unsafe {
             let opts = configure(c, s, (w, h))?;
@@ -429,6 +444,10 @@ impl VideoEncoder {
                 (*c).pix_fmt = ff::AVPixelFormat::AV_PIX_FMT_D3D11;
                 (*c).sw_pix_fmt = ff::AVPixelFormat::AV_PIX_FMT_NV12;
                 (*c).hw_frames_ctx = ff::av_buffer_ref(frames.frames);
+            }
+            #[cfg(target_os = "linux")]
+            if let Some(s) = &surfaces {
+                s.attach(c);
             }
             open(c, enc, name, opts)?;
         }
@@ -455,6 +474,8 @@ impl VideoEncoder {
             fps,
             copy_frames,
             decode_times,
+            #[cfg(target_os = "linux")]
+            surfaces,
         })
     }
 
@@ -506,6 +527,14 @@ impl VideoEncoder {
             }
             None => ptr::null(),
         };
+        #[cfg(target_os = "linux")]
+        let uploaded = match &self.surfaces {
+            // SAFETY: frames are in system memory on Linux.
+            Some(s) if !fptr.is_null() => Some(unsafe { s.upload(fptr) }?),
+            _ => None,
+        };
+        #[cfg(target_os = "linux")]
+        let fptr = uploaded.as_ref().map_or(fptr, |u| u.0 as *const _);
         loop {
             // SAFETY: valid open context; fptr is a valid frame or null (flush).
             let r = unsafe { ff::avcodec_send_frame(self.ctx.0, fptr) };

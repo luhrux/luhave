@@ -8,8 +8,9 @@ use luhave_media::image::{ImageFormat, save_image};
 
 /// Decode with the ffmpeg program to RGB.
 fn decode(file: &Path) -> Vec<u8> {
-    let exe =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../third_party/ffmpeg/sdk/bin/ffmpeg.exe");
+    let exe = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../third_party/ffmpeg/sdk/bin/ffmpeg")
+        .with_extension(std::env::consts::EXE_EXTENSION);
     let out = Command::new(exe)
         .args(["-v", "error", "-i"])
         .arg(file)

@@ -7,7 +7,7 @@ mod still;
 mod target;
 mod wgc;
 
-pub use convert::{Converter, placement};
+pub use convert::Converter;
 pub use device::D3dDevice;
 pub use readback::Readback;
 pub use still::{Image, capture_still};

@@ -21,6 +21,8 @@ pub mod ring;
 #[cfg(windows)]
 mod audio;
 #[cfg(windows)]
+mod convert;
+#[cfg(windows)]
 mod engine;
 #[cfg(windows)]
 mod lane;

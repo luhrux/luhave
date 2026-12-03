@@ -39,6 +39,8 @@ pub struct OpenedClip {
     clip: Clip,
     /// False if the file was moved or deleted outside Luhave.
     file_exists: bool,
+    /// Where the player loads the file from, if not through Tauri's `asset:` address.
+    url: Option<String>,
 }
 
 /// Load a clip for the player and let the UI read exactly this one media file.
@@ -52,7 +54,17 @@ pub async fn open_clip(app: AppHandle, id: i64) -> Result<OpenedClip, String> {
                 .allow_file(&clip.path)
                 .map_err(|e| format!("Could not open the clip: {e}"))?;
         }
-        Ok(OpenedClip { clip, file_exists })
+        #[cfg(target_os = "linux")]
+        let url = file_exists
+            .then(|| crate::media_server::url(clip.id, &clip.path))
+            .transpose()?;
+        #[cfg(not(target_os = "linux"))]
+        let url = None;
+        Ok(OpenedClip {
+            clip,
+            file_exists,
+            url,
+        })
     })
     .await
 }

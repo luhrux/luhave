@@ -7,6 +7,8 @@ mod commands;
 mod games;
 mod hotkeys;
 mod logging;
+#[cfg(target_os = "linux")]
+mod media_server;
 mod overlay;
 mod profiles;
 mod recording;

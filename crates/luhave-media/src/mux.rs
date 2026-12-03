@@ -287,7 +287,8 @@ mod tests {
     /// First and last display time (s) of a stream, as a player sees them.
     fn times(path: &Path, stream: &str) -> (f64, f64) {
         let exe = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../third_party/ffmpeg/sdk/bin/ffprobe.exe");
+            .join("../../third_party/ffmpeg/sdk/bin/ffprobe")
+            .with_extension(std::env::consts::EXE_EXTENSION);
         let out = std::process::Command::new(exe)
             .args(["-v", "error", "-select_streams", stream])
             .args(["-show_entries", "packet=pts_time", "-of", "csv=p=0"])

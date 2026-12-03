@@ -41,12 +41,13 @@ pub(crate) fn take_first_error() -> Option<String> {
     FIRST_ERROR.with(|e| e.borrow_mut().take())
 }
 
-unsafe extern "C" fn log_callback(
-    avcl: *mut c_void,
-    level: c_int,
-    fmt: *const c_char,
-    vl: ff::va_list,
-) {
+/// How a `va_list` is passed: on 64-bit x86 outside Windows it is an array, which C passes as a pointer.
+#[cfg(all(unix, target_arch = "x86_64"))]
+type VaList = *mut ff::__va_list_tag;
+#[cfg(not(all(unix, target_arch = "x86_64")))]
+type VaList = ff::va_list;
+
+unsafe extern "C" fn log_callback(avcl: *mut c_void, level: c_int, fmt: *const c_char, vl: VaList) {
     // Cheap filter first: FFmpeg is very chatty at info/verbose levels.
     if level > ff::AV_LOG_WARNING || fmt.is_null() {
         return;

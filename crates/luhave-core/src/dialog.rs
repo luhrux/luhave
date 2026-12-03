@@ -1,7 +1,7 @@
 //! Native error message for when the normal UI is not available.
 
-/// Show an error box and wait until it is closed. Does nothing on systems other than Windows
-/// (there the message goes to stderr and the log only).
+/// Show an error box and wait until it is closed. On Linux this needs `zenity` (GNOME) or
+/// `kdialog` (KDE), which most desktops have; the message also goes to stderr and the log.
 pub fn show_error(title: &str, text: &str) {
     #[cfg(windows)]
     {
@@ -21,5 +21,16 @@ pub fn show_error(title: &str, text: &str) {
         }
     }
     #[cfg(not(windows))]
-    let _ = (title, text);
+    {
+        use std::process::Command;
+
+        let shown = Command::new("zenity")
+            .args(["--error", "--no-markup", "--title", title, "--text", text])
+            .status();
+        if shown.is_err() {
+            let _ = Command::new("kdialog")
+                .args(["--title", title, "--error", text])
+                .status();
+        }
+    }
 }

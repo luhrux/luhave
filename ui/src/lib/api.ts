@@ -442,7 +442,7 @@ export const api = {
   /** Opens a native file dialog; null when cancelled. */
   pickGame: () => invoke<GameCandidate | null>("pick_game"),
   libraryGames: () => invoke<{ id: number; name: string; executable: string }[]>("library_games"),
-  openClip: (id: number) => invoke<{ clip: Clip; file_exists: boolean }>("open_clip", { id }),
+  openClip: (id: number) => invoke<{ clip: Clip; file_exists: boolean; url: string | null }>("open_clip", { id }),
   setClipFavorite: (id: number, favorite: boolean) => invoke<Clip>("set_clip_favorite", { id, favorite }),
   renameClip: (id: number, title: string) => invoke<Clip>("rename_clip", { id, title }),
   deleteClip: (id: number) => invoke<void>("delete_clip", { id }),
