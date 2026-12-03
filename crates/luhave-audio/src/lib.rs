@@ -4,14 +4,18 @@
 //! (the game), and a microphone, converted by Windows to 48 kHz float stereo and timestamped with
 //! the engine clock. Captured blocks go into a [`timeline::SampleTimeline`] per source.
 //!
-//! Linux (PipeWire / PulseAudio) is planned.
+//! Linux: the same through PipeWire, without the game's own sound so far.
 
+#[cfg(target_os = "linux")]
+mod pipewire;
 #[cfg(windows)]
 mod process;
 pub mod timeline;
 #[cfg(windows)]
 mod wasapi;
 
+#[cfg(target_os = "linux")]
+pub use self::pipewire::{AudioSource, Input, devices};
 #[cfg(windows)]
 pub use wasapi::{AudioSource, Input, devices};
 

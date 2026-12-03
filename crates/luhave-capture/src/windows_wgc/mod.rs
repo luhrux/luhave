@@ -10,7 +10,7 @@ mod wgc;
 pub use convert::Converter;
 pub use device::D3dDevice;
 pub use readback::Readback;
-pub use still::{Image, capture_still};
+pub use still::capture_still;
 pub use target::{DisplayInfo, Monitor, Target, Window, displays};
 pub use wgc::{CaptureOptions, DisplayCapture};
 

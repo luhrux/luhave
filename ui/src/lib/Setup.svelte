@@ -4,6 +4,7 @@
   import { open } from "@tauri-apps/plugin-dialog";
   import { api, errorMessage, BACKEND_NAMES, type RecordingProfile, type Settings, type SetupCheck, type SetupOption } from "./api";
   import { app } from "./state.svelte";
+  import { games } from "./games.svelte";
   import { formatBytes, formatSeconds, peakKbps } from "./format";
 
   const first = !app.settings?.general.first_run_complete;
@@ -169,15 +170,16 @@
         <div class="label">
           <span>Picture from</span>
           <span class="hint">
-            {#if source === "game"}Only the window of the game Luhave detects. Nothing is recorded while no game runs.
+            {#if app.linux}The screen or window you choose in a window of your desktop. It opens when Luhave records for the first time.
+            {:else if source === "game"}Only the window of the game Luhave detects. Nothing is recorded while no game runs.
             {:else if source === "main_display"}Everything shown on your main screen, also outside games.
             {:else}The screen or window you chose on the Recording page.{/if}
           </span>
         </div>
-        <div class="segmented">
+        {#if !app.linux}<div class="segmented">
           <button class:active={source === "main_display"} onclick={() => (d.capture.source = { kind: "main_display" })}>Main screen</button>
           <button class:active={source === "game"} onclick={() => ((d.capture.source = { kind: "game" }), (d.games.enabled = true))}>Only the game</button>
-        </div>
+        </div>{/if}
       </div>
       <div class="setting">
         <div class="label">
@@ -190,7 +192,7 @@
         </div>
         <div class="segmented">
           <button class:active={sound === "system"} onclick={() => setSound("system")}>Everything</button>
-          <button class:active={sound === "game"} onclick={() => (setSound("game"), (d.games.enabled = true))}>Only the game</button>
+          {#if games.state?.supported || sound === "game"}<button class:active={sound === "game"} onclick={() => (setSound("game"), (d.games.enabled = true))}>Only the game</button>{/if}
           <button class:active={sound === "off"} onclick={() => setSound("off")}>Off</button>
         </div>
       </div>
@@ -205,7 +207,7 @@
       <div class="setting">
         <div class="label">
           <span>Instant replay</span>
-          <span class="hint">Always keeps the last moments in memory, so you can save them with {d.hotkeys.save_replay ?? "a shortcut"} after something happened.</span>
+          <span class="hint">Always keeps the last moments in memory, so you can save them with {app.linux ? "a button" : (d.hotkeys.save_replay ?? "a shortcut")} after something happened.</span>
         </div>
         <input type="checkbox" class="switch" aria-label="Instant replay" bind:checked={d.replay.enabled} />
       </div>

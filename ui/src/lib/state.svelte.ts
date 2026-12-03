@@ -14,6 +14,8 @@ export type Page = "home" | "clips" | "screenshots" | "recording" | "games" | "s
 class AppState {
   boot = $state<Bootstrap | null>(null);
   settings = $state<Settings | null>(null);
+  /** The desktop, not Luhave, decides there what may be recorded. */
+  linux = $derived(this.boot?.os.startsWith("linux") ?? false);
   loadError = $state<string | null>(null);
   page = $state<Page>("home");
   /** The setup was opened again from the settings. */

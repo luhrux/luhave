@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+### Fixed
+- After pausing a recording, up to two seconds of the pause could stay in the video, or be missing after going on.
+### In development
+- Linux: recording, instant replay, sound, screenshots, the clip library and the player work in a test desktop (GNOME).
+  Shortcuts, game detection and the overlay are still missing, and there is no package yet.
 
 ## [0.1.5] - 2026-12-03 (early test version)
 ### Added

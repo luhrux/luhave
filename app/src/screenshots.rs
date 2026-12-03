@@ -38,9 +38,8 @@ pub async fn take_screenshot(app: AppHandle) -> Result<i64, String> {
     blocking(move || take(&app)).await
 }
 
-#[cfg(windows)]
 fn take(app: &AppHandle) -> Result<i64, String> {
-    use luhave_capture::windows_wgc::capture_still;
+    use luhave_capture::capture_still;
     use luhave_media::image::{ImageFormat, save_image};
 
     // Two at once would choose the same file name.
@@ -49,6 +48,7 @@ fn take(app: &AppHandle) -> Result<i64, String> {
 
     let started = std::time::Instant::now();
     let source = app.state::<AppState>().settings().capture.source.clone();
+    crate::source::wanted_by_user(app);
     let target = crate::source::resolve(app, &source)?;
     let image = capture_still(target).map_err(|e| format!("Could not take a screenshot: {e}"))?;
     let captured_ms = started.elapsed().as_millis() as u64;
@@ -105,11 +105,6 @@ fn take(app: &AppHandle) -> Result<i64, String> {
     );
     let _ = app.emit(LIBRARY_CHANGED_EVENT, ());
     Ok(id)
-}
-
-#[cfg(not(windows))]
-fn take(_app: &AppHandle) -> Result<i64, String> {
-    Err("Screenshots are not implemented on this platform yet.".into())
 }
 
 #[derive(Serialize)]

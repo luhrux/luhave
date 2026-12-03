@@ -41,7 +41,7 @@ games. It never touches a game's memory or files.
 |---|---|---|---|
 | **Windows 11** | Works (RTX 3060: H.264, HEVC) | Written, never run on real hardware | Starts; saving failed until 0.1.3. Fixed in 0.1.4, not confirmed yet |
 | **Windows 10** | Not tested | Not tested | Not tested |
-| **Linux** | Not available yet | Not available yet | Not available yet |
+| **Linux** | In development, no download yet | In development | In development |
 
 Without a supported graphics card, Luhave encodes on the processor. That takes power away from the game; if it
 stutters, choose 720p or 30 FPS in the profile. This is tested only with the graphics card switched off in

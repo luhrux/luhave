@@ -100,16 +100,6 @@ fn profile(
     }
 }
 
-#[cfg(windows)]
-fn display(app: &AppHandle) -> Result<(u32, u32), String> {
-    crate::source::screen_size(app)
-}
-
-#[cfg(not(windows))]
-fn display(_app: &AppHandle) -> Result<(u32, u32), String> {
-    Err("Capture is not implemented on this platform yet.".into())
-}
-
 fn check(app: &AppHandle) -> SetupCheck {
     let failed = |reason: String| SetupCheck::Failed { reason };
     let Some(report) = app.state::<AppState>().encoders() else {
@@ -119,7 +109,7 @@ fn check(app: &AppHandle) -> SetupCheck {
         Resolved::Ok { backend, .. } => backend,
         Resolved::Unavailable { reason } => return failed(reason),
     };
-    let display = match display(app) {
+    let display = match crate::source::screen_size(app) {
         Ok(d) => d,
         Err(e) => return failed(e),
     };

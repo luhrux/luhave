@@ -1,8 +1,6 @@
 //! What gets recorded: finds the display or window the settings name, and keeps following it
 //! when it goes away and comes back.
 
-use std::time::{Duration, Instant};
-
 use luhave_settings::{CaptureSource, Settings};
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
@@ -30,10 +28,16 @@ pub struct SourceChoices {
     windows: Vec<WindowChoice>,
 }
 
+#[cfg(target_os = "linux")]
+pub mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::{Sharing, choices, resolve, screen_size, size, spawn_watcher, wanted_by_user};
+
 /// A source without "whatever game is running": recordings and the replay buffer keep to the game
 /// they began with.
 pub fn fixed(app: &AppHandle, source: &CaptureSource) -> Result<CaptureSource, String> {
-    if *source != CaptureSource::Game {
+    // Without game detection there is no window of a game to keep to.
+    if *source != CaptureSource::Game || !luhave_games::SUPPORTED {
         return Ok(source.clone());
     }
     let state = app.state::<AppState>();
@@ -57,15 +61,18 @@ pub fn fixed(app: &AppHandle, source: &CaptureSource) -> Result<CaptureSource, S
 }
 
 pub fn waits_for_game(settings: &Settings) -> bool {
-    settings.games.enabled
+    luhave_games::SUPPORTED
+        && settings.games.enabled
         && (settings.games.replay_only_in_games || settings.capture.source == CaptureSource::Game)
 }
 
 #[cfg(windows)]
-pub use win::{choices, resolve, screen_size, size, spawn_watcher};
+pub use win::{choices, resolve, screen_size, size, spawn_watcher, wanted_by_user};
 
 #[cfg(windows)]
 mod win {
+    use std::time::{Duration, Instant};
+
     use luhave_capture::windows_wgc::{Window, displays};
     use luhave_capture::{Monitor, Target};
     use luhave_engine::Engine;
@@ -157,6 +164,9 @@ mod win {
             }
         }
     }
+
+    /// Windows does not ask the user what to share.
+    pub fn wanted_by_user(_app: &AppHandle) {}
 
     /// Size of what gets recorded; the main display's while that is not there.
     pub fn size(app: &AppHandle) -> Result<(u32, u32), String> {
@@ -250,11 +260,6 @@ mod win {
             tracing::error!(error = %e, "could not start the source watcher");
         }
     }
-}
-
-#[cfg(not(windows))]
-pub fn choices() -> Result<SourceChoices, String> {
-    Ok(SourceChoices::default())
 }
 
 /// Displays and windows the user can choose from.

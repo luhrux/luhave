@@ -4,6 +4,7 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount, tick } from "svelte";
   import { api, errorMessage, type Clip } from "./api";
+  import { app } from "./state.svelte";
   import { formatBytes, formatDate, formatTimecode } from "./format";
   import Icon from "./Icon.svelte";
 
@@ -101,7 +102,7 @@
     const codec = clip?.video_codec;
     problem =
       codec && codec !== "h264"
-        ? `This clip (${codec.toUpperCase()}) can't be played here. HEVC and AV1 need Windows' codec extensions. Use "Show in folder" to open it in another player.`
+        ? `This clip (${codec.toUpperCase()}) can't be played here. ${app.linux ? "The system has no decoder for it." : "HEVC and AV1 need Windows' codec extensions."} Use "Show in folder" to open it in another player.`
         : 'The clip could not be played. The file may be damaged. Use "Show in folder" to try another player.';
   }
 

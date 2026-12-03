@@ -1,7 +1,7 @@
 //! An encoder lane: conversion into its own frame pool (on the GPU if possible),
 //! constant-frame-rate pacing, one encoder, and any number of packet sinks.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -141,7 +141,8 @@ pub(crate) struct Lane {
     latest: Mutex<Option<HwFrame>>,
     sinks: Mutex<Sinks>,
     stop: AtomicBool,
-    want_keyframe: AtomicBool,
+    /// The first picture from this time on (µs) becomes a keyframe. `i64::MAX`: none is wanted.
+    keyframe_from: AtomicI64,
     pacer: Mutex<Option<JoinHandle<Result<()>>>>,
 }
 
@@ -191,7 +192,7 @@ impl Lane {
             latest: Mutex::new(None),
             sinks: Mutex::new(Sinks::default()),
             stop: AtomicBool::new(false),
-            want_keyframe: AtomicBool::new(false),
+            keyframe_from: AtomicI64::new(i64::MAX),
             pacer: Mutex::new(None),
         });
         let pacer_lane = lane.clone();
@@ -251,9 +252,10 @@ impl Lane {
         f(&mut lock(&self.sinks))
     }
 
-    /// Make the next encoded picture a keyframe.
-    pub fn request_keyframe(&self) {
-        self.want_keyframe.store(true, Ordering::SeqCst);
+    /// Make the first picture from `t_us` on a keyframe. The picture that is being encoded right now
+    /// can belong to a moment before that.
+    pub fn request_keyframe(&self, t_us: i64) {
+        self.keyframe_from.store(t_us, Ordering::SeqCst);
     }
 
     /// Stop delivering to a sink (the caller finishes it).
@@ -313,8 +315,19 @@ impl Lane {
                     origin_us = self.clock.micros(start + interval.mul_f64(tick as f64));
                     tick
                 });
-                let key = self.want_keyframe.swap(false, Ordering::SeqCst);
-                encoder.encode(Some(frame), (tick - first) as i64, key, &mut packets)?;
+                let pts = (tick - first) as i64;
+                let from = self.keyframe_from.load(Ordering::SeqCst);
+                let key = origin_us + self.stream.to_micros(pts) >= from;
+                if key {
+                    // Fails if another one was asked for meanwhile, which then stays.
+                    let _ = self.keyframe_from.compare_exchange(
+                        from,
+                        i64::MAX,
+                        Ordering::SeqCst,
+                        Ordering::SeqCst,
+                    );
+                }
+                encoder.encode(Some(frame), pts, key, &mut packets)?;
                 self.stats.encoded.fetch_add(1, Ordering::Relaxed);
                 self.deliver(&mut packets, origin_us);
             }

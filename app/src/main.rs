@@ -131,6 +131,8 @@ fn run() -> Result<(), String> {
             clips::reveal_clip,
             clips::trim_clip,
             source::capture_sources,
+            #[cfg(target_os = "linux")]
+            source::linux::choose_source,
             screenshots::take_screenshot,
             screenshots::list_screenshots,
             screenshots::open_screenshot,
@@ -138,8 +140,9 @@ fn run() -> Result<(), String> {
             screenshots::delete_screenshot,
         ])
         .setup(move |app| {
-            #[cfg(windows)]
             app.manage(luhave_engine::Engine::new());
+            #[cfg(target_os = "linux")]
+            app.manage(source::Sharing::default());
             audio::apply(app.handle());
             if let Err(e) = build_tray(app.handle()) {
                 // Returning the error would make Tauri panic without a visible message.
@@ -151,7 +154,6 @@ fn run() -> Result<(), String> {
                 std::process::exit(1);
             }
             games::spawn(app.handle().clone());
-            #[cfg(windows)]
             source::spawn_watcher(app.handle().clone());
             spawn_encoder_probe(app.handle().clone());
             overlay::init(app.handle());
@@ -182,7 +184,6 @@ fn run() -> Result<(), String> {
         RunEvent::Exit => {
             // Finalise an in-progress recording so the file is complete, then stop capture.
             recording::stop_on_exit(app);
-            #[cfg(windows)]
             let _ = app.state::<luhave_engine::Engine>().shutdown();
             tracing::info!("exiting");
         }

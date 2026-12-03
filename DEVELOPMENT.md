@@ -56,7 +56,18 @@ Environment variables useful during development:
 - `LUHAVE_DATA_DIR=<dir>` keeps all settings, logs and the database in one folder.
 - `LUHAVE_LOG=debug` sets more verbose logging. Logs are written to `<data>/logs`.
 
-Linux development (Ubuntu 24.04 / WSL2) is not set up yet; see TODO.md.
+### Linux
+
+For Ubuntu 24.04, also in WSL 2. Once, from the repository root; the second command builds Luhave's FFmpeg:
+
+```bash
+bash scripts/setup-linux-dev.sh
+bash scripts/build-ffmpeg-linux.sh
+npm --prefix ui install
+```
+
+Then the same `cargo` and Tauri commands as above work. `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-capture
+-p luhave-engine` records the real screen: the desktop asks what to share. There are no packages yet.
 
 ### Build the packages
 

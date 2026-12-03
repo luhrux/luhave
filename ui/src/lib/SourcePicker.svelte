@@ -4,9 +4,23 @@
   import { sources } from "./source.svelte";
 
   const kind = $derived(app.settings?.capture.source.kind);
-  onMount(() => void sources.refresh());
+  onMount(() => {
+    if (!app.linux) void sources.refresh();
+  });
 </script>
 
+{#if app.linux}
+  <div class="setting">
+    <div class="label">
+      <span>What to record</span>
+      <span class="hint">
+        Your desktop asks which screen or window Luhave may record, the first time and whenever it needs to ask again.
+        Choose here to record something else. Also used for screenshots.
+      </span>
+    </div>
+    <button class="btn" disabled={sources.asking} onclick={() => sources.ask()}>{sources.asking ? "Choose in the window of your desktop…" : "Choose…"}</button>
+  </div>
+{:else}
 <div class="setting">
   <div class="label">
     <span>What to record</span>
@@ -41,8 +55,9 @@
     <button class="btn" onclick={() => sources.refresh()}>Refresh</button>
   </div>
 </div>
+{/if}
 {#if sources.error}<p class="field-error">{sources.error}</p>{/if}
-{#if kind === "game" && !app.settings?.games.enabled}
+{#if kind === "game" && !app.linux && !app.settings?.games.enabled}
   <p class="field-error">Game detection is off, so there is no game to record. Turn it on on the Games page.</p>
 {/if}
 

@@ -93,7 +93,6 @@ pub fn current_executable(app: &AppHandle) -> Option<String> {
 }
 
 /// Process id of the current game.
-#[cfg(windows)]
 fn current_pid(app: &AppHandle) -> Option<u32> {
     let watcher = app.state::<GameWatcher>();
     let i = watcher.lock();
@@ -215,7 +214,6 @@ pub fn spawn(app: AppHandle) {
             let mut woken = false;
             loop {
                 let changed = scan(&app, &mut classifier, woken);
-                #[cfg(windows)]
                 app.state::<luhave_engine::Engine>()
                     .set_game(current_pid(&app));
                 if changed || woken {

@@ -19,10 +19,7 @@ pub struct SavedReplay {
     clip_id: Option<i64>,
 }
 
-#[cfg(windows)]
 type Status = luhave_engine::ReplayStatus;
-#[cfg(not(windows))]
-type Status = ();
 
 #[derive(Clone, Serialize)]
 pub struct ReplayUiState {
@@ -40,7 +37,6 @@ pub struct ReplayUiState {
 }
 
 /// The replay configuration currently running, to avoid needless restarts.
-#[cfg(windows)]
 #[derive(Clone, PartialEq)]
 struct Applied {
     source: luhave_settings::CaptureSource,
@@ -54,7 +50,6 @@ struct Applied {
 
 #[derive(Default)]
 struct Inner {
-    #[cfg(windows)]
     applied: Option<Applied>,
     error: Option<String>,
     /// Not running because what it should record is not there; tried again until it is.
@@ -85,10 +80,7 @@ pub fn ui_state(app: &AppHandle) -> ReplayUiState {
     let waiting_for_encoders = state.encoders().is_none();
     let ctl = app.state::<ReplayControl>();
     let inner = ctl.lock();
-    #[cfg(windows)]
     let status = Some(app.state::<luhave_engine::Engine>().replay_status());
-    #[cfg(not(windows))]
-    let status = None;
     ReplayUiState {
         enabled,
         status,
@@ -114,15 +106,6 @@ pub fn apply_async(app: &AppHandle) {
     });
 }
 
-#[cfg(not(windows))]
-fn apply(app: &AppHandle) {
-    let ctl = app.state::<ReplayControl>();
-    ctl.lock().error = Some(
-        "Instant replay is not implemented on this platform yet (Linux capture is planned).".into(),
-    );
-}
-
-#[cfg(windows)]
 fn apply(app: &AppHandle) {
     use luhave_media::Resolved;
 
@@ -235,7 +218,7 @@ fn apply(app: &AppHandle) {
 }
 
 /// What the replay buffer follows.
-#[cfg(windows)]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn source(app: &AppHandle) -> Option<luhave_settings::CaptureSource> {
     let ctl = app.state::<ReplayControl>();
     let inner = ctl.lock();
@@ -243,7 +226,6 @@ pub fn source(app: &AppHandle) -> Option<luhave_settings::CaptureSource> {
 }
 
 /// The recorded window was closed or the display unplugged: start over as soon as it is back.
-#[cfg(windows)]
 pub fn source_gone(app: &AppHandle) {
     app.state::<ReplayControl>().lock().applied = None;
     apply(app);
@@ -251,7 +233,6 @@ pub fn source_gone(app: &AppHandle) {
 }
 
 /// Start the buffer if it only waits for a display or window that is there now.
-#[cfg(windows)]
 pub fn retry_missing_source(app: &AppHandle) {
     if !app.state::<ReplayControl>().lock().source_missing {
         return;
@@ -316,12 +297,6 @@ pub fn save_from_hotkey(app: &AppHandle, short: bool) {
     });
 }
 
-#[cfg(not(windows))]
-fn save_blocking(_app: &AppHandle, _seconds: Option<f64>) -> Result<(), String> {
-    Err("Instant replay is not implemented on this platform yet.".into())
-}
-
-#[cfg(windows)]
 fn save_blocking(app: &AppHandle, seconds: Option<f64>) -> Result<(), String> {
     use luhave_library::{ClipKind, NewClip};
 

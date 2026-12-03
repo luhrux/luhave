@@ -12,10 +12,7 @@ use crate::state::AppState;
 pub const RECORDING_STATE_EVENT: &str = "recording-state";
 pub const LIBRARY_CHANGED_EVENT: &str = "library-changed";
 
-#[cfg(windows)]
 type Summary = luhave_engine::RecordingSummary;
-#[cfg(not(windows))]
-type Summary = ();
 
 #[derive(Clone, Serialize)]
 pub struct LastRecording {
@@ -38,7 +35,6 @@ pub struct RecordingState {
     error: Option<String>,
 }
 
-#[cfg(windows)]
 struct Active {
     started_at_ms: i64,
     output: PathBuf,
@@ -54,7 +50,6 @@ struct Active {
     running_since: Option<std::time::Instant>,
 }
 
-#[cfg(windows)]
 impl Active {
     fn recorded(&self) -> std::time::Duration {
         self.recorded
@@ -66,7 +61,6 @@ impl Active {
 
 #[derive(Default)]
 struct Inner {
-    #[cfg(windows)]
     active: Option<Active>,
     last: Option<LastRecording>,
     error: Option<String>,
@@ -98,7 +92,6 @@ impl RecordingSlot {
             error: inner.error.clone(),
             ..Default::default()
         };
-        #[cfg(windows)]
         if let Some(a) = &inner.active {
             s.active = true;
             s.paused = a.running_since.is_none();
@@ -196,7 +189,7 @@ pub fn toggle_from_hotkey(app: &AppHandle) {
 }
 
 /// What the running recording follows.
-#[cfg(windows)]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn source(app: &AppHandle) -> Option<luhave_settings::CaptureSource> {
     let slot = app.state::<RecordingSlot>();
     let inner = slot.lock();
@@ -204,7 +197,6 @@ pub fn source(app: &AppHandle) -> Option<luhave_settings::CaptureSource> {
 }
 
 /// Finish the recording on Luhave's own account and tell the user why.
-#[cfg(windows)]
 pub fn stop_because(app: &AppHandle, reason: &str) {
     let result = stop_blocking(app);
     tracing::info!(reason, "recording stopped");
@@ -242,13 +234,7 @@ pub fn toggle_pause_from_hotkey(app: &AppHandle) {
     });
 }
 
-#[cfg(not(windows))]
-fn set_paused(_app: &AppHandle, _paused: Option<bool>) -> Result<(), String> {
-    Err("Nothing is recording.".into())
-}
-
 /// `None` = the other way round.
-#[cfg(windows)]
 fn set_paused(app: &AppHandle, paused: Option<bool>) -> Result<(), String> {
     let slot = app.state::<RecordingSlot>();
     let mut inner = slot.lock();
@@ -267,37 +253,22 @@ fn set_paused(app: &AppHandle, paused: Option<bool>) -> Result<(), String> {
 
 /// Stop and finalise any active recording (used on application exit).
 pub fn stop_on_exit(app: &AppHandle) {
-    #[cfg(windows)]
     if app.state::<RecordingSlot>().lock().active.is_some() {
         tracing::info!("finishing active recording before exit");
         if let Err(e) = stop_blocking(app) {
             tracing::error!(error = %e, "could not finish recording on exit");
         }
     }
-    #[cfg(not(windows))]
-    let _ = app;
 }
 
-#[cfg(not(windows))]
-fn start_blocking(_app: &AppHandle) -> Result<(), String> {
-    Err("Recording is not implemented on this platform yet (Linux capture is planned).".into())
-}
-
-#[cfg(not(windows))]
-fn stop_blocking(_app: &AppHandle) -> Result<(), String> {
-    Err("Nothing is recording.".into())
-}
-
-#[cfg(windows)]
 fn start_blocking(app: &AppHandle) -> Result<(), String> {
     use luhave_engine::RecordingSpec;
     use luhave_media::Resolved;
 
     let slot = app.state::<RecordingSlot>();
-    // Hold the slot for the whole start so two clicks cannot start two recordings.
-    let mut inner = slot.lock();
-    if inner.active.is_some() {
-        return Err("A recording is already running.".into());
+    let running = || Err("A recording is already running.".into());
+    if slot.lock().active.is_some() {
+        return running();
     }
     let state = app.state::<AppState>();
     let settings = state.settings().clone();
@@ -321,7 +292,14 @@ fn start_blocking(app: &AppHandle) -> Result<(), String> {
         }
     };
     let source = crate::source::fixed(app, &settings.capture.source)?;
+    crate::source::wanted_by_user(app);
+    // On Linux this can wait for the user, so the slot is not locked before.
     let target = crate::source::resolve(app, &source)?;
+    // From here on it is, so that two clicks cannot start two recordings.
+    let mut inner = slot.lock();
+    if inner.active.is_some() {
+        return running();
+    }
     let dir = settings
         .storage
         .clips_dir
@@ -366,7 +344,6 @@ fn start_blocking(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(windows)]
 fn stop_blocking(app: &AppHandle) -> Result<(), String> {
     use luhave_library::{ClipKind, NewClip};
 

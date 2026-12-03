@@ -13,8 +13,10 @@ pub const HOTKEYS_STATE_EVENT: &str = "hotkeys-state";
 #[serde(rename_all = "snake_case")]
 pub enum HotkeyState {
     /// Registered system-wide.
+    #[cfg_attr(not(windows), allow(dead_code))]
     Active,
     /// Another program already uses this combination.
+    #[cfg_attr(not(windows), allow(dead_code))]
     InUse,
     Failed,
     /// No shortcut set.
@@ -143,7 +145,7 @@ pub fn feedback(app: &AppHandle, result: Result<&str, &str>) {
 }
 
 /// Runs on the hotkey thread: hand everything off immediately.
-#[cfg(windows)]
+#[cfg_attr(not(windows), allow(dead_code))]
 fn dispatch(app: &AppHandle, action: &'static str) {
     match action {
         "save_replay" => crate::replay::save_from_hotkey(app, false),

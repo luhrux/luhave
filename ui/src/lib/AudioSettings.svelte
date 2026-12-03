@@ -4,6 +4,7 @@
   import DevicePicker from "./DevicePicker.svelte";
   import { app } from "./state.svelte";
   import { audio } from "./audio.svelte";
+  import { games } from "./games.svelte";
 
   const s = $derived(app.settings as Settings);
   const save = () => app.scheduleSave();
@@ -51,7 +52,7 @@
   </div>
   <div class="segmented">
     <button class:active={sound === "system"} onclick={() => setSound("system")}>Everything</button>
-    <button class:active={sound === "game"} onclick={() => setSound("game")}>Only the game</button>
+    {#if games.state?.supported || sound === "game"}<button class:active={sound === "game"} onclick={() => setSound("game")}>Only the game</button>{/if}
     <button class:active={sound === "off"} onclick={() => setSound("off")}>Off</button>
   </div>
 </div>

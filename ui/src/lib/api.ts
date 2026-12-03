@@ -448,6 +448,8 @@ export const api = {
   deleteClip: (id: number) => invoke<void>("delete_clip", { id }),
   revealClip: (id: number) => invoke<void>("reveal_clip", { id }),
   trimClip: (id: number, startMs: number, endMs: number) => invoke<Clip>("trim_clip", { id, startMs, endMs }),
+  /** Linux only: the desktop asks the user. */
+  chooseSource: () => invoke<void>("choose_source"),
   captureSources: () => invoke<SourceChoices>("capture_sources"),
   /** Saves a picture of what is set to be recorded; returns its id. */
   takeScreenshot: () => invoke<number>("take_screenshot"),

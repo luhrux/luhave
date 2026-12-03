@@ -9,10 +9,8 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
-[dependencies]
-tracing = "0.1.44"
-
 [target.'cfg(windows)'.dependencies]
+tracing = "0.1.44"
 windows = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",

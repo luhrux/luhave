@@ -18,24 +18,15 @@ pub type Result<T> = std::result::Result<T, EngineError>;
 
 pub mod ring;
 
-#[cfg(windows)]
 mod audio;
-#[cfg(windows)]
+#[cfg_attr(target_os = "linux", path = "convert_linux.rs")]
 mod convert;
-#[cfg(windows)]
 mod engine;
-#[cfg(windows)]
 mod lane;
-#[cfg(windows)]
 mod packet;
-#[cfg(windows)]
 mod pause;
-#[cfg(windows)]
 mod sinks;
 
-#[cfg(windows)]
 pub use audio::{AudioSettings, AudioSourceStatus, DeviceSettings};
-#[cfg(windows)]
 pub use engine::{Engine, RecordingSpec, RecordingSummary, ReplaySaved, ReplaySpec, ReplayStatus};
-#[cfg(windows)]
 pub use luhave_capture::Target;

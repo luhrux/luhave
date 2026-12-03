@@ -19,7 +19,10 @@ pub fn init(log_dir: &Path) -> Result<WorkerGuard, String> {
         .map_err(|e| format!("cannot create log file in {}: {e}", log_dir.display()))?;
     let (writer, guard) = tracing_appender::non_blocking(appender);
 
-    let filter = EnvFilter::try_from_env("LUHAVE_LOG").unwrap_or_else(|_| EnvFilter::new("info"));
+    let filter = EnvFilter::try_from_env("LUHAVE_LOG").unwrap_or_else(|_| {
+        // zbus warns whenever a connection is closed before its listeners are.
+        EnvFilter::new("info,zbus=error")
+    });
     let file_layer = fmt::layer()
         .with_writer(writer)
         .with_ansi(false)

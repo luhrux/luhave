@@ -3,6 +3,7 @@ import { api, errorMessage, type CaptureSource, type SourceChoices } from "./api
 import { app } from "./state.svelte";
 
 export function sourceLabel(s: CaptureSource | undefined): string {
+  if (app.linux) return "The shared screen or window";
   switch (s?.kind) {
     case "display":
       return s.name;
@@ -26,6 +27,7 @@ export interface SourceOption {
 class Sources {
   choices = $state<SourceChoices>({ displays: [], windows: [] });
   error = $state<string | null>(null);
+  asking = $state(false);
 
   displays = $derived.by((): SourceOption[] =>
     this.choices.displays.map((d) => {
@@ -56,6 +58,19 @@ class Sources {
       this.error = null;
     } catch (e) {
       this.error = errorMessage(e);
+    }
+  }
+
+  /** Linux: waits until the user has chosen in the desktop's window. */
+  async ask() {
+    this.asking = true;
+    this.error = null;
+    try {
+      await api.chooseSource();
+    } catch (e) {
+      this.error = errorMessage(e);
+    } finally {
+      this.asking = false;
     }
   }
 

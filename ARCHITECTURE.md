@@ -36,7 +36,7 @@ component layout. It is the source of truth; update it whenever a decision chang
 | Git | 2.56 | |
 | FFmpeg | 9.1 static CLI (Gyan, GPL build) | Useful for **testing only**: it is a GPL static exe, has no headers/import libs and must not be redistributed with the app |
 | WebView2 runtime | 158.x | Present (Windows 11 ships it) |
-| WSL | Ubuntu 24.04 (WSL2) | Usable for Linux **build** and unit tests; not a real Linux desktop for capture testing |
+| WSL | Ubuntu 24.04 (WSL2) | Linux build, tests, and an invisible GNOME desktop for capture tests (no DMA-BUF, no real display) |
 
 ### Encoder probe on this machine (opened real encoder sessions, 1080p60)
 
@@ -99,9 +99,8 @@ Known Tauri limitations, which are documented and handled:
   - Windows: **Windows Graphics Capture (WGC)** for window, game and display capture,
     with **DXGI Desktop Duplication** as the fallback for display capture (older
     builds, or when WGC is unavailable). Frames stay on the GPU as `ID3D11Texture2D`.
-  - Linux Wayland: **xdg-desktop-portal ScreenCast + PipeWire**, preferring DMA-BUF
-    for zero-copy and falling back to SHM.
-  - Linux X11: **XComposite/XShm** (window) and **XShm/XDamage** (display).
+  - Linux: **xdg-desktop-portal ScreenCast + PipeWire**, on Wayland and on X11 desktops that have the
+    portal. Pictures come in ordinary memory; DMA-BUF is planned. See 2.2.3.
 - **Encoding / muxing / trimming / thumbnails** use FFmpeg's libavcodec/libavformat,
   through `ffmpeg-sys-next` raw bindings wrapped in a small safe layer of our own.
   One API reaches NVENC, AMF, QSV (oneVPL), VAAPI and software encoders. Exact
@@ -112,6 +111,22 @@ Known Tauri limitations, which are documented and handled:
   No CPU readback in the hot path, except in the cases listed in 2.2.2a.
 - **Zero-copy GPU path (Linux):** DMA-BUF → VAAPI surface (AMD/Intel) or CUDA import
   (NVIDIA) where the driver allows it. Otherwise one SHM copy plus `hwupload`.
+
+#### 2.2.3 Sharing the screen on Linux
+
+- The desktop asks the user which screen or window to share; Luhave cannot pick one. So
+  `capture.source` is not used there, and the Recording page has a "Choose…" button instead.
+- One `Target` (a portal session, a PipeWire stream and its thread) serves the replay, recordings and
+  screenshots. `app/src/source/linux.rs` keeps it while something uses it and closes it 5 s later, so the
+  desktop's "screen is shared" sign goes away.
+- The portal's restore token shares the same again without asking. It works once, so each answer's
+  new token is stored in `screen-sharing.json` in the data folder, not in the settings people export.
+- After the user declines or ends the sharing, Luhave does not ask again by itself, only when they start a
+  recording, take a screenshot or press "Choose…".
+- The stream keeps its newest buffer: a still screen sends nothing, and an encoder that starts then
+  needs a picture.
+- Colours are converted on the processor (`CpuConverter`), at no more than the frame rate that is
+  recorded. NVENC and Quick Sync take the result from memory; for VA-API it is uploaded.
 
 Why not the alternatives:
 - **GStreamer:** capable, but heavier to bundle on Windows (hundreds of plugin DLLs),
@@ -351,8 +366,8 @@ Audio sources (game/process loopback, system loopback, mic) — one thread each
     the detected game's process tree. No injection is involved.
   - *Microphone:* shared-mode capture, with device selection.
 - **Linux:** PipeWire (`pipewire` crate) for sink monitor, per-application stream
-  node (game track) and mic. PulseAudio fallback (`libpulse-binding`) where
-  PipeWire is absent.
+  node (game track, planned) and mic. Without PipeWire there is no screen sharing
+  either, so a PulseAudio fallback has no priority.
 - Tracks: default MP4 layout is track 1 = mix (for players), track 2 = game,
   track 3 = mic, track 4+ = extra devices. Users can turn off separate tracks.
 - Mic mute is applied in the engine (zeroed samples, so the track stays continuous),
@@ -432,8 +447,8 @@ Luhave/
 │   ├── luhave-media/             safe libav wrapper: encoder probe, encoder, muxer,
 │   │                             remux/trim, thumbnail, metadata read-back
 │   ├── luhave-capture/           CaptureSource trait
-│   │   ├── src/windows/          WGC, DXGI duplication, D3D11 video processor
-│   │   └── src/linux/            portal+PipeWire, X11
+│   │   ├── src/windows_wgc/      WGC, DXGI duplication, D3D11 video processor
+│   │   └── src/linux/            portal + PipeWire
 │   ├── luhave-audio/             AudioSource trait; wasapi/, pipewire/, pulse/
 │   ├── luhave-engine/            pipeline orchestration, replay ring, recorder,
 │   │                             screenshots, A/V clock, fan-out, health/metrics

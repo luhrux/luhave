@@ -8,8 +8,8 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested · `[?]`
    Before publishing: see the release blockers in Phase 11.
 3. Verify hotkeys and capture inside real fullscreen games (incl. ones running as administrator).
 4. Precise A/V sync test with a known visual + audio event in the captured content.
-5. Linux (capture, audio, encoders, hotkeys, packages), then AMD/Intel tests.
-   None of these was started in the game detection milestone.
+5. Linux: shortcuts (X11 and GlobalShortcuts portal), feedback sound, game detection, game sound, overlay, packages
+   (AppImage on an older base than Ubuntu 24.04, with the GStreamer plugins the player needs). Then AMD/Intel tests.
 
 Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-capture -p luhave-engine`
 (optional `LUHAVE_TEST_OUT=<dir>` for the test recording). Without the variable they pass trivially.
@@ -33,14 +33,14 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
       grid size, reduce motion, storage folders, hotkeys, screenshots, tray behaviour, about/logs)
 - [x] Auto-save with backend validation; invalid input is highlighted and never written
 - [x] LICENSE-MIT, LICENSE-APACHE
-- [ ] Linux dev setup script + build in WSL Ubuntu (deps: webkit2gtk-4.1, libayatana-appindicator)
+- [x] Linux dev setup script + build in WSL Ubuntu 24.04 (`scripts/setup-linux-dev.sh`)
 - [ ] CI (fmt, clippy, tests, svelte-check) once a remote exists
 
 ## Phase 3 — Capture & encode (Windows first, then Linux)
 - [x] Own LGPL 2.1 FFmpeg 9.1 build (`n9.1-luhave1`, `scripts/build-ffmpeg.sh`), fetch script with SHA-256 check
 - [x] `luhave-media`: ffmpeg-sys-next 9.1 bindings build + link; runtime LGPL/no-x264 check (3 tests)
 - [x] Windows cargo runner puts FFmpeg DLLs on PATH for tests / `cargo run` / `tauri dev`
-- [ ] Linux: `scripts/fetch-ffmpeg.sh` (linux64 lgpl-shared → same `sdk` folder) + runner setting LD_LIBRARY_PATH
+- [x] Linux: own FFmpeg build (`scripts/build-ffmpeg-linux.sh` → same `sdk` folder) + cargo runner; not published yet
 - [x] Software H.264 is Windows' own encoder (`h264_mf`: CBR, VBR and CQ; it ignores QP values, so no CQP); OpenH264 removed
 - [x] Encoder probe: real 1080p encode per codec × backend × rc mode; preset/tune/profile/multipass
       lists from AVOptions; unrecognised options = failure; FFmpeg's own error text in reasons;
@@ -49,7 +49,8 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
       explicit choice that is unavailable is reported, **never replaced** (verified in the running app)
 - [x] UI: Home shows replay/recording encoder; Settings → Encoders shows the full verified matrix
 - [x] FFmpeg log output routed into tracing (`ffmpeg` target)
-- [ ] VA-API probe (needs hw frame contexts; with Linux capture)
+- [x] VA-API probe and encoder; H.264 tested on the WSL driver only
+- [?] VA-API on real AMD/Intel graphics; HEVC over VA-API (the WSL driver hangs, also with the ffmpeg program)
 - [ ] SVT-AV1 prints its own banner/warnings to stdout (library-internal; invisible in release builds)
 - [x] Applied settings verified in the output (see Phase 5)
 - [x] WGC display capture → D3D11 texture (`luhave-capture`): cursor option, borderless on Win11,
@@ -86,7 +87,10 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
       has faststart), registered as "… (recovered)", and a notice is shown. Verified: hard kill
       after 5 s → 229 frames recovered, 0 decode errors, journal cleared; clean stop leaves no entry
 - [x] Pause/resume: cut at requested keyframes, sound moved by whole frames (`pause.rs`; `pauses_are_left_out`)
-- [ ] Linux: portal + PipeWire capture; X11 capture; VAAPI/NVENC
+- [x] Linux: portal + PipeWire capture with NVENC and VA-API (H.264). Tested on headless GNOME 46 in WSL, in the app
+      too: choose, cancel, choose again while recording, sharing ended by the user, restart without asking again
+- [?] Linux on a real desktop and graphics card; KDE, wlroots desktops (Sway, Hyprland), X11 sessions; sharing one window
+- [ ] Linux: DMA-BUF instead of copies in memory; without it, 1440p and 4K cost processor time
 
 ## Phase 4 — Instant replay
 - [x] Packet ring (duration + byte cap, GOP-aligned eviction, always starts on a keyframe); 6 unit tests
@@ -144,7 +148,8 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [ ] Opus (currently reported as unsupported)
 - [ ] Track names in the MP4 (Mix / System / Microphone)
 - [ ] Audio settings changed during a recording apply only after it ends (file track layout is fixed)
-- [ ] PipeWire / PulseAudio (Linux)
+- [x] PipeWire (Linux): computer sound, microphone, device choice. In sync within 30 ms in the tests
+- [ ] Linux: only the game's sound; PulseAudio without PipeWire
 - [x] Hotkey parsing, canonical form, in-app conflict detection, capture UI, reset to defaults
 - [x] Windows global hotkeys (`luhave-hotkeys`): RegisterHotKey on a message-loop thread, MOD_NOREPEAT,
       per-action status (Active / Used by another app / Not available yet) shown in Settings,
@@ -187,7 +192,7 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [ ] HEVC/AV1 preview proxy (needs OS codec extensions today; the player says so)
 - [ ] Frame-exact trim start (re-encode only the first GOP); choose audio track in the player
 - [ ] Recent clips on Home; multi-select; filter by game is done
-- [ ] Trash on Linux
+- [x] Trash on Linux
 - [x] Screenshots of the main display: shortcut (Alt+F11) and button, PNG/JPEG with quality, page with large view,
       show in folder, delete. Verified in the app while instant replay ran (about 40 ms to capture; matches a GDI copy)
 - [ ] Screenshots: inside a real fullscreen game, HDR displays, search/filter, copy to clipboard

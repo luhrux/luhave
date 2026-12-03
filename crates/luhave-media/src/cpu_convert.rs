@@ -1,5 +1,5 @@
-//! Scaling and colour conversion on the processor (BGRX → NV12, BT.709 limited range), for
-//! computers whose graphics device has no video processor. The GPU counterpart is `Converter`
+//! Scaling and colour conversion on the processor (BGRX or RGBX → NV12, BT.709 limited range), for
+//! Linux and for computers whose graphics device has no video processor. The GPU counterpart is `Converter`
 //! in the capture crate.
 
 use std::ptr;
@@ -19,6 +19,13 @@ pub struct Placement {
     pub height: u32,
 }
 
+/// The order of a pixel's 4 bytes; the last one is unused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Layout {
+    Bgrx,
+    Rgbx,
+}
+
 pub struct CpuConverter {
     sws: Sws,
     input: (u32, u32),
@@ -30,7 +37,12 @@ pub struct CpuConverter {
 unsafe impl Send for CpuConverter {}
 
 impl CpuConverter {
-    pub fn new(input: (u32, u32), output: (u32, u32), place: Placement) -> Result<Self> {
+    pub fn new(
+        input: (u32, u32),
+        layout: Layout,
+        output: (u32, u32),
+        place: Placement,
+    ) -> Result<Self> {
         let bad = || MediaError::Unsupported("invalid picture size".into());
         let dim = |v: u32| i32::try_from(v).ok().filter(|v| (1..=32_768).contains(v));
         let size = |(w, h)| Some((dim(w)?, dim(h)?));
@@ -47,7 +59,10 @@ impl CpuConverter {
             ff::sws_getContext(
                 iw,
                 ih,
-                ff::AVPixelFormat::AV_PIX_FMT_BGR0,
+                match layout {
+                    Layout::Bgrx => ff::AVPixelFormat::AV_PIX_FMT_BGR0,
+                    Layout::Rgbx => ff::AVPixelFormat::AV_PIX_FMT_RGB0,
+                },
                 pw,
                 ph,
                 ff::AVPixelFormat::AV_PIX_FMT_NV12,
@@ -80,13 +95,13 @@ impl CpuConverter {
         self.input
     }
 
-    /// Convert a picture (4 bytes per pixel: blue, green, red, unused; `stride` bytes per row)
+    /// Convert a picture (`stride` bytes per row)
     /// into a frame from [`crate::hw::FramePool::in_memory`].
-    pub fn convert(&mut self, bgrx: &[u8], stride: usize, out: &HwFrame) -> Result<()> {
+    pub fn convert(&mut self, picture: &[u8], stride: usize, out: &HwFrame) -> Result<()> {
         let (w, h) = (self.input.0 as usize, self.input.1 as usize);
         let stride_i32 = i32::try_from(stride)
             .ok()
-            .filter(|_| stride >= w * 4 && bgrx.len() >= stride * (h - 1) + w * 4)
+            .filter(|_| stride >= w * 4 && picture.len() >= stride * (h - 1) + w * 4)
             .ok_or_else(|| MediaError::Unsupported("picture data is too short".into()))?;
         let Some((planes, strides)) = out.memory_planes(self.output) else {
             return Err(MediaError::Unsupported("not a frame in memory".into()));
@@ -109,7 +124,7 @@ impl CpuConverter {
                 ptr::null_mut(),
             ];
             let dst_stride = [strides[0], strides[1], 0, 0];
-            let src = [bgrx.as_ptr(), ptr::null(), ptr::null(), ptr::null()];
+            let src = [picture.as_ptr(), ptr::null(), ptr::null(), ptr::null()];
             let src_stride = [stride_i32, 0, 0, 0];
             let rows = ff::sws_scale(
                 self.sws.0,
@@ -152,7 +167,8 @@ mod tests {
             height: 200,
         };
         let pool = FramePool::in_memory(output.0, output.1, 4).unwrap();
-        let mut c = CpuConverter::new(input, output, place).unwrap();
+        let mut c = CpuConverter::new(input, Layout::Bgrx, output, place).unwrap();
+        let mut swapped = CpuConverter::new(input, Layout::Rgbx, output, place).unwrap();
         // With padding at the end of each row, as graphics drivers return it.
         let stride = 640 * 4 + 64;
         // Reference values of BT.709 in limited range.
@@ -172,6 +188,12 @@ mod tests {
             let f = pool.get().unwrap();
             c.convert(&px, stride, &f).unwrap();
             let got = at(&f, output, 160, 120);
+            for p in px.as_chunks_mut::<4>().0 {
+                p.swap(0, 2);
+            }
+            let f2 = pool.get().unwrap();
+            swapped.convert(&px, stride, &f2).unwrap();
+            assert_eq!(at(&f2, output, 160, 120), got);
             let close = |a: u8, b: u8| a.abs_diff(b) <= 2;
             assert!(
                 close(got.0, want.0) && close(got.1, want.1) && close(got.2, want.2),

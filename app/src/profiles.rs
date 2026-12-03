@@ -43,19 +43,10 @@ pub enum ProfileCheck {
     },
 }
 
-/// Size of what gets recorded.
-#[cfg(windows)]
-use crate::source::size as source_size;
-
-#[cfg(not(windows))]
-fn source_size(_app: &AppHandle) -> Result<(u32, u32), String> {
-    Err("Capture is not implemented on this platform yet.".into())
-}
-
 fn output_size(app: &AppHandle, v: &VideoSettings) -> Result<(u32, u32), String> {
     match v.resolution {
         Resolution::Fixed { width, height } => Ok((width, height)),
-        Resolution::Native => source_size(app).map(|(w, h)| (w & !1, h & !1)),
+        Resolution::Native => crate::source::size(app).map(|(w, h)| (w & !1, h & !1)),
     }
 }
 

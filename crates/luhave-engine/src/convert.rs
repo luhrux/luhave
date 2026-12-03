@@ -6,7 +6,7 @@ pub(crate) use luhave_capture::windows_wgc::{Texture as Picture, texture_size as
 
 use luhave_capture::windows_wgc::Readback;
 use luhave_capture::{Converter, placement};
-use luhave_media::cpu_convert::{CpuConverter, Placement};
+use luhave_media::cpu_convert::{CpuConverter, Layout, Placement};
 use luhave_media::hw::{FramePool, HwFrame};
 
 use crate::Result;
@@ -55,7 +55,7 @@ impl Convert {
             height,
         };
         Ok(Self::Processor {
-            converter: CpuConverter::new(input, output, place)?,
+            converter: CpuConverter::new(input, Layout::Bgrx, output, place)?,
             copy: None,
         })
     }

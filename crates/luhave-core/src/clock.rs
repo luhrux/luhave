@@ -47,7 +47,7 @@ impl Default for Clock {
 }
 
 #[cfg(windows)]
-fn qpc_100ns() -> i64 {
+pub fn qpc_100ns() -> i64 {
     use windows_sys::Win32::System::Performance::{
         QueryPerformanceCounter, QueryPerformanceFrequency,
     };
@@ -66,7 +66,7 @@ fn qpc_100ns() -> i64 {
 
 /// `CLOCK_MONOTONIC`, which `Instant` and PipeWire use as well.
 #[cfg(unix)]
-fn qpc_100ns() -> i64 {
+pub fn qpc_100ns() -> i64 {
     let mut t = libc::timespec {
         tv_sec: 0,
         tv_nsec: 0,

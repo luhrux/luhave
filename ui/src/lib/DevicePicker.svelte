@@ -20,7 +20,7 @@
     app.scheduleSave();
   }}
 >
-  <option value="">Windows default{standard ? ` (${standard})` : ""}</option>
+  <option value="">{app.linux ? "System" : "Windows"} default{standard ? ` (${standard})` : ""}</option>
   {#if missing}<option value={s.device_id}>Chosen device (not connected)</option>{/if}
   {#each devices as d (d.id)}<option value={d.id}>{d.name}</option>{/each}
 </select>

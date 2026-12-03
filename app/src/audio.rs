@@ -10,14 +10,10 @@ pub const AUDIO_STATE_EVENT: &str = "audio-state";
 #[derive(Clone, Serialize)]
 pub struct AudioUiState {
     mic_muted: bool,
-    #[cfg(windows)]
     sources: Vec<luhave_engine::AudioSourceStatus>,
-    #[cfg(not(windows))]
-    sources: Vec<()>,
 }
 
 /// The engine's audio configuration derived from settings.
-#[cfg(windows)]
 pub fn engine_settings(s: &luhave_settings::Settings) -> luhave_engine::AudioSettings {
     let a = &s.audio;
     let device = |s: &luhave_settings::AudioSource| {
@@ -36,32 +32,16 @@ pub fn engine_settings(s: &luhave_settings::Settings) -> luhave_engine::AudioSet
 
 /// Push the current audio settings to the engine (used by consumers started afterwards).
 pub fn apply(app: &AppHandle) {
-    #[cfg(windows)]
-    {
-        let settings = app.state::<AppState>().settings().clone();
-        app.state::<luhave_engine::Engine>()
-            .set_audio_settings(engine_settings(&settings));
-    }
-    #[cfg(not(windows))]
-    let _ = app;
+    let settings = app.state::<AppState>().settings().clone();
+    app.state::<luhave_engine::Engine>()
+        .set_audio_settings(engine_settings(&settings));
 }
 
 pub fn ui_state(app: &AppHandle) -> AudioUiState {
-    #[cfg(windows)]
-    {
-        let engine = app.state::<luhave_engine::Engine>();
-        AudioUiState {
-            mic_muted: engine.mic_muted(),
-            sources: engine.audio_status(),
-        }
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = app;
-        AudioUiState {
-            mic_muted: false,
-            sources: Vec::new(),
-        }
+    let engine = app.state::<luhave_engine::Engine>();
+    AudioUiState {
+        mic_muted: engine.mic_muted(),
+        sources: engine.audio_status(),
     }
 }
 
@@ -87,8 +67,7 @@ pub struct Devices {
 /// Connected speakers, headphones and microphones.
 #[tauri::command]
 pub async fn audio_devices() -> Result<Devices, String> {
-    #[cfg(windows)]
-    return crate::clips::blocking(|| {
+    crate::clips::blocking(|| {
         let (outputs, inputs) = luhave_audio::devices()?;
         let list = |d: Vec<luhave_audio::Device>| {
             d.into_iter()
@@ -104,9 +83,7 @@ pub async fn audio_devices() -> Result<Devices, String> {
             inputs: list(inputs),
         })
     })
-    .await;
-    #[cfg(not(windows))]
-    Ok(Devices::default())
+    .await
 }
 
 #[tauri::command]
@@ -121,7 +98,6 @@ pub async fn set_mic_muted(app: AppHandle, muted: bool) -> Result<AudioUiState, 
 }
 
 fn set_muted(app: &AppHandle, muted: bool) {
-    #[cfg(windows)]
     app.state::<luhave_engine::Engine>().set_mic_muted(muted);
     tracing::info!(muted, "microphone mute");
     emit_state(app);

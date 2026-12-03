@@ -231,12 +231,18 @@ impl Engine {
         lanes: &Arc<RwLock<Vec<Arc<Lane>>>>,
     ) -> Result<DisplayCapture> {
         let lanes = lanes.clone();
+        // On Linux every picture is converted on the processor. Windows does it on the graphics card,
+        // and sends pictures at the refresh rate of the screen.
+        let fastest = cfg!(target_os = "linux").then(|| {
+            let lanes = lanes.read().unwrap_or_else(|e| e.into_inner());
+            lanes.iter().map(|l| l.fps).max().unwrap_or(60)
+        });
         Ok(DisplayCapture::start(
             device,
             target,
             CaptureOptions {
                 capture_cursor: true,
-                min_update_interval_100ns: None,
+                min_update_interval_100ns: fastest.map(|fps| 10_000_000 / i64::from(fps.max(1))),
             },
             move |picture, _time| {
                 let lanes = lanes.read().unwrap_or_else(|e| e.into_inner());
@@ -699,7 +705,7 @@ impl Engine {
         lock_sink(&rec.att.sink).set_paused(paused, now);
         let lane = &rec.att.lane;
         // The file is cut at keyframes.
-        lane.request_keyframe();
+        lane.request_keyframe(now);
         if paused {
             rec.stats = rec.counted();
             rec.stats_from = None;

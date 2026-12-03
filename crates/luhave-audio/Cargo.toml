@@ -1,6 +1,6 @@
 [package]
 name = "luhave-audio"
-description = "Audio capture for Luhave (WASAPI loopback and microphone; Linux later)"
+description = "Audio capture for Luhave (WASAPI, PipeWire)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -13,6 +13,9 @@ workspace = true
 luhave-core = { path = "../luhave-core" }
 thiserror = "2.0.21"
 tracing = "0.1.44"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+pipewire = "0.10.1"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.101", features = [

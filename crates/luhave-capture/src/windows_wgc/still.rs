@@ -9,15 +9,8 @@ use crate::{CaptureError, Result};
 /// Windows sends the current picture right after a capture starts, even on a still screen.
 const TIMEOUT: Duration = Duration::from_secs(3);
 
-/// Tightly packed pixels: 4 bytes each (blue, green, red, unused), top row first.
-pub struct Image {
-    pub width: u32,
-    pub height: u32,
-    pub bgrx: Vec<u8>,
-}
-
 /// Take one picture of `target`, without the mouse pointer. Independent of running captures.
-pub fn capture_still(target: Target) -> Result<Image> {
+pub fn capture_still(target: Target) -> Result<crate::Image> {
     let device = D3dDevice::new()?;
     let (tx, rx) = sync_channel(1);
     let dev = device.clone();
@@ -45,7 +38,7 @@ pub fn capture_still(target: Target) -> Result<Image> {
             bgrx.extend_from_slice(&line[..row]);
         }
     })?;
-    Ok(Image {
+    Ok(crate::Image {
         width,
         height,
         bgrx,
