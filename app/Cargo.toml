@@ -12,6 +12,7 @@ luhave-capture = { version = "0.1.0", path = "../crates/luhave-capture" }
 luhave-core = { path = "../crates/luhave-core" }
 luhave-engine = { version = "0.1.0", path = "../crates/luhave-engine" }
 luhave-games = { version = "0.1.0", path = "../crates/luhave-games" }
+luhave-hotkeys = { version = "0.1.0", path = "../crates/luhave-hotkeys" }
 luhave-library = { path = "../crates/luhave-library" }
 luhave-media = { version = "0.1.0", path = "../crates/luhave-media" }
 luhave-settings = { path = "../crates/luhave-settings" }
@@ -33,4 +34,3 @@ tauri-build = { version = "2", features = [] }
 
 [target."cfg(windows)".dependencies]
 luhave-overlay = { version = "0.1.0", path = "../crates/luhave-overlay" }
-luhave-hotkeys = { version = "0.1.0", path = "../crates/luhave-hotkeys" }

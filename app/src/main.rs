@@ -79,8 +79,13 @@ fn run() -> Result<(), String> {
 
     let app = tauri::Builder::default()
         // Must be registered first: a second launch focuses the existing instance.
-        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            show_main_window(app);
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            // `luhave save-replay` does the same as that shortcut, for desktops that run a command
+            // when keys are pressed.
+            let action = argv.get(1).map(|a| a.replace('-', "_"));
+            if !action.is_some_and(|a| hotkeys::dispatch(app, &a)) {
+                show_main_window(app);
+            }
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -96,6 +101,8 @@ fn run() -> Result<(), String> {
             commands::dismiss_notices,
             replay::replay_state,
             hotkeys::hotkeys_state,
+            #[cfg(target_os = "linux")]
+            hotkeys::configure_hotkeys,
             overlay::overlay_state,
             overlay::try_overlay,
             audio::audio_state,

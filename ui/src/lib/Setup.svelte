@@ -207,7 +207,7 @@
       <div class="setting">
         <div class="label">
           <span>Instant replay</span>
-          <span class="hint">Always keeps the last moments in memory, so you can save them with {app.linux ? "a button" : (d.hotkeys.save_replay ?? "a shortcut")} after something happened.</span>
+          <span class="hint">Always keeps the last moments in memory, so you can save them with {app.linux ? "a button or a shortcut" : (d.hotkeys.save_replay ?? "a shortcut")} after something happened.</span>
         </div>
         <input type="checkbox" class="switch" aria-label="Instant replay" bind:checked={d.replay.enabled} />
       </div>

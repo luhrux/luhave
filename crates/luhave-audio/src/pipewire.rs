@@ -328,6 +328,107 @@ fn no_pipewire(e: pw::Error) -> Error {
     "PipeWire is not running. Luhave records sound and picture through it.".into()
 }
 
+/// Short sound that says how a shortcut went; plays by itself.
+pub fn feedback_sound(good: bool) {
+    let spawned = std::thread::Builder::new()
+        .name("luhave-beep".into())
+        .spawn(move || {
+            if let Err(e) = play(tones(good)) {
+                tracing::debug!(error = %e, "feedback sound");
+            }
+        });
+    if let Err(e) = spawned {
+        tracing::debug!(error = %e, "feedback sound");
+    }
+}
+
+/// Up for good, down for bad. One channel.
+fn tones(good: bool) -> Vec<f32> {
+    let notes = if good { [660.0, 880.0] } else { [330.0, 220.0] };
+    let len = RATE as usize / 10;
+    notes
+        .iter()
+        .flat_map(|hz| {
+            (0..len).map(move |i| {
+                let t = i as f32 / RATE as f32;
+                // Fades in and out, or it would click.
+                let fade = (i.min(len - i) as f32 / (len as f32 / 5.0)).min(1.0);
+                (t * hz * std::f32::consts::TAU).sin() * fade * 0.2
+            })
+        })
+        .collect()
+}
+
+fn play(sound: Vec<f32>) -> Result<(), Error> {
+    pw::init();
+    let main_loop = pw::main_loop::MainLoopRc::new(None)?;
+    let context = pw::context::ContextRc::new(&main_loop, None)?;
+    let core = context.connect_rc(None).map_err(no_pipewire)?;
+    let props = properties! {
+        *pw::keys::MEDIA_TYPE => "Audio",
+        *pw::keys::MEDIA_CATEGORY => "Playback",
+        *pw::keys::MEDIA_ROLE => "Notification",
+    };
+    let stream = pw::stream::StreamRc::new(core, "Luhave", props)?;
+    let length = Duration::from_secs_f64(sound.len() as f64 / RATE as f64);
+    let _listener = stream
+        .add_local_listener_with_user_data(0usize)
+        .process(move |stream, at| {
+            let Some(mut buffer) = stream.dequeue_buffer() else {
+                return;
+            };
+            let Some(data) = buffer.datas_mut().first_mut() else {
+                return;
+            };
+            let frame = size_of::<f32>();
+            let mut filled = 0;
+            if let Some(out) = data.data() {
+                for (o, v) in out
+                    .as_chunks_mut::<4>()
+                    .0
+                    .iter_mut()
+                    .zip(sound.iter().skip(*at).chain(std::iter::repeat(&0.0)))
+                {
+                    *o = v.to_le_bytes();
+                    filled += 1;
+                }
+            }
+            *at += filled;
+            let chunk = data.chunk_mut();
+            *chunk.offset_mut() = 0;
+            *chunk.stride_mut() = frame as i32;
+            *chunk.size_mut() = (filled * frame) as u32;
+        })
+        .register()?;
+    let mut info = AudioInfoRaw::new();
+    info.set_format(AudioFormat::F32LE);
+    info.set_rate(RATE as u32);
+    info.set_channels(1);
+    let format = Value::Object(pod::Object {
+        type_: SpaTypes::ObjectParamFormat.as_raw(),
+        id: ParamType::EnumFormat.as_raw(),
+        properties: info.into(),
+    });
+    let bytes = pod::serialize::PodSerializer::serialize(Cursor::new(Vec::new()), &format)
+        .map_err(|e| format!("{e:?}"))?
+        .0
+        .into_inner();
+    let mut params: Vec<&Pod> = Pod::from_bytes(&bytes).into_iter().collect();
+    stream.connect(
+        Direction::Output,
+        None,
+        StreamFlags::AUTOCONNECT | StreamFlags::MAP_BUFFERS,
+        &mut params,
+    )?;
+    let end = Instant::now() + length + Duration::from_millis(400);
+    while Instant::now() < end {
+        main_loop
+            .loop_()
+            .iterate(Timeout::Finite(Duration::from_millis(50)));
+    }
+    Ok(())
+}
+
 /// Connected output and recording devices.
 pub fn devices() -> Result<(Vec<Device>, Vec<Device>), String> {
     list().map_err(|e| format!("Could not list the sound devices: {e}"))

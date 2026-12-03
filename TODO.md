@@ -8,8 +8,9 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested · `[?]`
    Before publishing: see the release blockers in Phase 11.
 3. Verify hotkeys and capture inside real fullscreen games (incl. ones running as administrator).
 4. Precise A/V sync test with a known visual + audio event in the captured content.
-5. Linux: shortcuts (X11 and GlobalShortcuts portal), feedback sound, game detection, game sound, overlay, packages
-   (AppImage on an older base than Ubuntu 24.04, with the GStreamer plugins the player needs). Then AMD/Intel tests.
+5. Linux: package first (AppImage on an older base than Ubuntu 24.04, with the GStreamer plugins the player needs), then
+   game detection, game sound, overlay, and AMD/Intel tests. The package must put `app.luhave.desktop.desktop` in the
+   user's menu (`Exec` = the AppImage): without it GNOME 48+ gives Luhave no shortcuts, and Wayland no window icon.
 
 Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-capture -p luhave-engine`
 (optional `LUHAVE_TEST_OUT=<dir>` for the test recording). Without the variable they pass trivially.
@@ -163,7 +164,10 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
       Verified with pressed shortcuts: above a topmost window, keeps the focus, in no frame of a recording, works from the tray
 - [?] Overlay above a real game (borderless), on a second screen, with other scaling; Windows 10
 - [ ] Overlay in exclusive fullscreen: not possible without putting code into the game, so not planned
-- [ ] Linux: XGrabKey (X11), GlobalShortcuts portal (Wayland)
+- [x] Linux: shortcuts and their sounds. Tested with real key presses on X11 (Xvfb) and, in the app, on KDE (KWin 5.27)
+- [x] Linux: `luhave save-replay` and the like, for the desktop's own keyboard settings. Tested in the app on GNOME 46
+- [?] Linux: GlobalShortcuts portal (GNOME 48+, Hyprland), tested only against a stand-in (`tests/linux_portal.rs`);
+      X11 shortcuts through Xwayland; KDE 6; recording by shortcut on KDE (its sharing window does not open in the test)
 
 ## Phase 7 — Game detection
 - [x] `luhave-games`: scan of window and program names every 2 s (0.4 ms per scan measured), no other access

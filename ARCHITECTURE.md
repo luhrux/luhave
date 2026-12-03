@@ -395,10 +395,20 @@ Audio sources (game/process loopback, system loopback, mic) — one thread each
 - Windows: `RegisterHotKey` on a dedicated message-loop thread. It works while games
   have focus, including raw-input games. Conflict detection: registration failure
   means another app owns the hotkey, which is reported to the user.
-- Linux X11: `XGrabKey`. Linux Wayland: **xdg-desktop-portal GlobalShortcuts**
-  (KDE Plasma 6, GNOME 48+, Hyprland). Where the portal is missing, the UI says so
-  and suggests binding a desktop-environment shortcut to `luhave --save-replay` (IPC
-  through the single-instance socket).
+- Linux, the first of these that the desktop has (`crates/luhave-hotkeys/src/linux`):
+
+  | Desktop | How | Who decides about the keys |
+  |---|---|---|
+  | KDE | Its own service `org.kde.kglobalaccel`. The portal of Plasma 5.27 never registers the keys | Luhave's settings |
+  | X11 | `XGrabKey`, for every state of the lock keys | Luhave's settings |
+  | Wayland with the GlobalShortcuts portal (GNOME 48+, Hyprland) | Portal. The desktop asks once and remembers it | The desktop; Luhave only suggests |
+  | Other Wayland | X11 through Xwayland: works while an X11 program, as most games are, has the keyboard | Luhave's settings |
+
+- After the user declined the portal's question, Luhave asks again only when they press "Ask again".
+- Portal connections first register the name `app.luhave.desktop`. GNOME keeps shortcuts per program, and knows one
+  only by its menu entry `app.luhave.desktop.desktop`.
+- `luhave save-replay` (and the other actions, with dashes) is passed to the running Luhave by the single-instance
+  plugin. Settings shows these commands where Luhave cannot have shortcuts for the whole system.
 
 ### 2.9 Storage
 

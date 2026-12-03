@@ -6,6 +6,8 @@
 pub mod clock;
 pub mod dialog;
 pub mod paths;
+#[cfg(target_os = "linux")]
+pub mod portal;
 pub mod storage;
 pub mod time;
 pub mod trash;

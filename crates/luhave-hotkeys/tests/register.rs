@@ -20,6 +20,7 @@ fn second_owner_of_a_combination_is_reported_in_use() {
         .set_bindings(vec![Binding {
             action: "x",
             hotkey: hk(combo),
+            description: "",
         }])
         .unwrap();
     assert_eq!(ra, vec![("x", Registration::Active)]);
@@ -27,6 +28,7 @@ fn second_owner_of_a_combination_is_reported_in_use() {
         .set_bindings(vec![Binding {
             action: "y",
             hotkey: hk(combo),
+            description: "",
         }])
         .unwrap();
     assert_eq!(rb, vec![("y", Registration::InUse)]);
@@ -36,6 +38,7 @@ fn second_owner_of_a_combination_is_reported_in_use() {
         .set_bindings(vec![Binding {
             action: "y",
             hotkey: hk(combo),
+            description: "",
         }])
         .unwrap();
     assert_eq!(rb, vec![("y", Registration::Active)]);
@@ -59,6 +62,7 @@ fn injected_keypress_fires_the_hotkey() {
         .set_bindings(vec![Binding {
             action: "save_replay",
             hotkey: hk("Ctrl+Alt+Shift+F24"),
+            description: "",
         }])
         .unwrap();
     assert_eq!(r[0].1, Registration::Active);

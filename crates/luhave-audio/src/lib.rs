@@ -15,7 +15,7 @@ pub mod timeline;
 mod wasapi;
 
 #[cfg(target_os = "linux")]
-pub use self::pipewire::{AudioSource, Input, devices};
+pub use self::pipewire::{AudioSource, Input, devices, feedback_sound};
 #[cfg(windows)]
 pub use wasapi::{AudioSource, Input, devices};
 

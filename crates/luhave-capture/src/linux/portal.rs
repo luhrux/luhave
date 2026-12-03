@@ -1,34 +1,22 @@
 //! Asking the desktop to share a screen or window (xdg-desktop-portal, ScreenCast).
 
-use std::collections::HashMap;
 use std::os::fd::OwnedFd;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::mpsc::{self, RecvTimeoutError};
-use std::time::{Duration, Instant};
 
-use zbus::Message;
-use zbus::blocking::proxy::SignalIterator;
+use luhave_core::portal::{
+    Options, PORTAL, PORTAL_PATH, PortalError, Results, SESSION, connect, request, take, unique,
+};
 use zbus::blocking::{Connection, Proxy};
-use zbus::zvariant::{self, ObjectPath, OwnedObjectPath, OwnedValue, Value};
+use zbus::zvariant::{self, ObjectPath, OwnedObjectPath};
 
 use super::stream::{Source, Target};
 use crate::{CaptureError, Result};
 
-const PORTAL: &str = "org.freedesktop.portal.Desktop";
-const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 const SCREEN_CAST: &str = "org.freedesktop.portal.ScreenCast";
-const SESSION: &str = "org.freedesktop.portal.Session";
 
 const MONITOR: u32 = 1;
 const WINDOW: u32 = 2;
 const CURSOR_EMBEDDED: u32 = 2;
 const PERSIST_UNTIL_REVOKED: u32 = 2;
-
-/// Long enough to find the window and choose.
-const ANSWER_WITHIN: Duration = Duration::from_secs(5 * 60);
-
-type Options<'a> = HashMap<&'a str, Value<'a>>;
-type Results = HashMap<String, OwnedValue>;
 
 /// What the user chose to share.
 pub struct Shared {
@@ -61,7 +49,7 @@ impl Shared {
     /// time the same is shared again, and the user is only asked if it is not there any more. This
     /// waits for the user.
     pub fn ask(token: Option<&str>) -> Result<Self> {
-        let bus = Connection::session().map_err(dbus("connecting to the desktop"))?;
+        let bus = connect()?;
         let shared = Self::ask_on(&bus, token);
         if shared.is_err() {
             // Also takes the desktop's window away, if it is still open.
@@ -152,95 +140,18 @@ fn watch(bus: Connection, path: OwnedObjectPath, ended: impl FnOnce() + Send + '
     }
 }
 
-/// Call a portal method whose answer comes later, and wait for that.
-fn request<'a>(
-    bus: &Connection,
-    method: &'static str,
-    mut options: Options<'a>,
-    call: impl FnOnce(&'static str, Options<'a>) -> zbus::Result<OwnedObjectPath>,
-) -> Result<Results> {
-    let token = unique();
-    options.insert("handle_token", token.clone().into());
-    // Known beforehand, so that the answer cannot come before we listen for it.
-    let sender = bus
-        .unique_name()
-        .map(|n| n.trim_start_matches(':').replace('.', "_"))
-        .unwrap_or_default();
-    let path = format!("{PORTAL_PATH}/request/{sender}/{token}");
-    let reply = Proxy::new(bus, PORTAL, path, "org.freedesktop.portal.Request")
-        .map_err(dbus("asking the desktop"))?;
-    let answers = reply
-        .receive_signal("Response")
-        .map_err(dbus("asking the desktop"))?;
-    call(method, options).map_err(dbus("asking the desktop to share the screen"))?;
-    let answer = wait(bus, answers)?;
-    let (code, results): (u32, Results) = answer
-        .body()
-        .deserialize()
-        .map_err(dbus("reading the desktop's answer"))?;
-    tracing::debug!(method, code, "portal");
-    match code {
-        0 => Ok(results),
-        1 => Err(CaptureError::Cancelled),
-        _ => Err(CaptureError::Unsupported(format!(
-            "the desktop could not share the screen ({method} failed)"
-        ))),
-    }
+fn missing(what: &str) -> CaptureError {
+    PortalError::missing(what).into()
 }
 
-/// The next of `answers`, unless the desktop's service crashes or nobody answers.
-fn wait(bus: &Connection, mut answers: SignalIterator<'static>) -> Result<Message> {
-    let owner = || -> Option<String> {
-        bus.call_method(
-            Some("org.freedesktop.DBus"),
-            "/org/freedesktop/DBus",
-            Some("org.freedesktop.DBus"),
-            "GetNameOwner",
-            &PORTAL,
-        )
-        .and_then(|m| m.body().deserialize())
-        .ok()
-    };
-    let (asked, service) = (Instant::now(), owner());
-    let (send, receive) = mpsc::channel();
-    // Without an answer this ends when the connection is closed.
-    std::thread::Builder::new()
-        .name("luhave-portal".into())
-        .spawn(move || send.send(answers.next()))
-        .map_err(CaptureError::io("starting a thread"))?;
-    loop {
-        match receive.recv_timeout(Duration::from_secs(1)) {
-            Ok(Some(answer)) => return Ok(answer),
-            Ok(None) | Err(RecvTimeoutError::Disconnected) => return Err(missing("an answer")),
-            Err(RecvTimeoutError::Timeout) => {
-                if owner() != service {
-                    return Err(CaptureError::Unsupported(
-                        "the desktop's screen sharing service stopped".into(),
-                    ));
-                }
-                if asked.elapsed() > ANSWER_WITHIN {
-                    return Err(missing("an answer"));
-                }
-            }
+impl From<PortalError> for CaptureError {
+    fn from(e: PortalError) -> Self {
+        match e {
+            PortalError::Cancelled => Self::Cancelled,
+            PortalError::Failed(why) => Self::Unsupported(why),
+            PortalError::Bus { context, source } => Self::Os { context, source },
         }
     }
-}
-
-fn unique() -> String {
-    static N: AtomicU32 = AtomicU32::new(0);
-    format!(
-        "luhave{}_{}",
-        std::process::id(),
-        N.fetch_add(1, Ordering::Relaxed)
-    )
-}
-
-fn take<T: TryFrom<OwnedValue>>(r: &mut Results, key: &str) -> Option<T> {
-    r.remove(key).and_then(|v| T::try_from(v).ok())
-}
-
-fn missing(what: &str) -> CaptureError {
-    CaptureError::Unsupported(format!("the desktop did not send {what}"))
 }
 
 fn dbus(context: &'static str) -> impl FnOnce(zbus::Error) -> CaptureError {

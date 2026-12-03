@@ -24,8 +24,21 @@
     { key: "take_screenshot", label: "Take screenshot" },
     { key: "toggle_mic_mute", label: "Mute / unmute microphone" },
     { key: "open_app", label: "Open Luhave" },
-    { key: "toggle_overlay", label: "Show / hide the overlay" },
+    ...(app.linux ? [] : [{ key: "toggle_overlay" as const, label: "Show / hide the overlay" }]),
   ]);
+  /** The desktop decides about the keys (Linux). */
+  const byDesktop = $derived(hotkeys.state.manager === "desktop");
+  const declined = $derived(byDesktop && hotkeys.state.list.some((h) => h.state === "failed"));
+  let hotkeyError = $state<string | null>(null);
+
+  async function configureHotkeys() {
+    hotkeyError = null;
+    try {
+      await api.configureHotkeys();
+    } catch (e) {
+      hotkeyError = errorMessage(e);
+    }
+  }
   const DEFAULT_HOTKEYS: Hotkeys = {
     save_replay: "Alt+F10",
     save_short_replay: "Alt+Shift+F10",
@@ -147,9 +160,27 @@
   <section class="card">
     <h2>Hotkeys</h2>
     <p class="hint faint">
-      Shortcuts work system-wide, also while a game has focus. If another program already uses a
-      combination, it is shown here. Choose a different one.
+      {#if byDesktop}
+        Your desktop manages these shortcuts and asks you once whether Luhave may use them. They work system-wide, also
+        while a game has focus. Change them in your desktop's settings for shortcuts.
+      {:else}
+        {#if hotkeys.state.manager !== "xwayland"}Shortcuts work system-wide, also while a game has focus.{/if}
+        If another program already uses a
+        combination, it is shown here. Choose a different one.
+      {/if}
     </p>
+    {#if hotkeys.state.manager === "xwayland"}
+      <p class="hint warn-text">
+        Your desktop does not let programs set shortcuts for the whole system.
+        {#if hotkeys.state.list.some((h) => h.state === "active")}These work only while a program that runs through Xwayland has the keyboard. Most games do, the desktop itself does not.{/if}
+      </p>
+      <p class="hint faint">
+        For shortcuts that always work, add them in your desktop's keyboard settings with commands like these:
+        <span class="mono selectable commands">"{hotkeys.state.command}" save-replay<br />"{hotkeys.state.command}" toggle-recording<br />"{hotkeys.state.command}" take-screenshot</span>
+        Also: save-short-replay, pause-recording, toggle-mic-mute, open-app. Do not use the same keys in both places.
+      </p>
+    {/if}
+    {#if hotkeyError}<p class="field-error selectable">{hotkeyError}</p>{/if}
     {#each HOTKEY_LABELS as h (h.key)}
       {@const st = hotkeys.of(h.key)}
       <div class="setting">
@@ -158,12 +189,15 @@
             {h.label}
             {#if st?.state === "active"}<span class="badge"><span class="dot ok"></span>Active</span>
             {:else if st?.state === "in_use"}<span class="badge warnb">Used by another app</span>
+            {:else if st?.state === "asking"}<span class="badge">Your desktop is asking you</span>
             {:else if st?.state === "failed"}<span class="badge warnb">Not registered</span>{/if}
           </span>
           {#if app.issueFor(`hotkeys.${h.key}`)}<span class="field-error">{app.issueFor(`hotkeys.${h.key}`)}</span>
-          {:else if st?.message && (st.state === "in_use" || st.state === "failed")}<span class="field-error">{st.message}</span>{/if}
+          {:else if st?.message && (st.state === "in_use" || st.state === "failed")}<span class="field-error">{st.message}</span>
+          {:else if st?.message}<span class="hint">{st.message}</span>{/if}
         </div>
-        <HotkeyInput value={s.hotkeys[h.key]} invalid={!!app.issueFor(`hotkeys.${h.key}`)} onchange={(v) => ((s.hotkeys[h.key] = v), save())} />
+        {#if byDesktop}<span class="mono">{st?.state === "active" ? st.binding : "—"}</span>
+        {:else}<HotkeyInput value={s.hotkeys[h.key]} invalid={!!app.issueFor(`hotkeys.${h.key}`)} onchange={(v) => ((s.hotkeys[h.key] = v), save())} />{/if}
       </div>
     {/each}
     <div class="setting">
@@ -171,7 +205,9 @@
       <input type="checkbox" class="switch" bind:checked={s.general.hotkey_sound} onchange={save} />
     </div>
     <div class="row" style="justify-content: flex-end; margin-top: var(--space-2)">
-      <button class="btn" onclick={() => ((s.hotkeys = { ...DEFAULT_HOTKEYS }), save())}>Reset to defaults</button>
+      {#if declined}<button class="btn" onclick={configureHotkeys}>Ask again</button>
+      {:else if byDesktop && hotkeys.state.desktop_settings}<button class="btn" onclick={configureHotkeys}>Change in the desktop's settings</button>
+      {:else if !byDesktop}<button class="btn" onclick={() => ((s.hotkeys = { ...DEFAULT_HOTKEYS }), save())}>Reset to defaults</button>{/if}
     </div>
   </section>
 
@@ -282,13 +318,19 @@
     background: none;
     cursor: pointer;
   }
-  .warnb {
+  .warnb,
+  .warn-text {
     color: var(--warning);
+  }
+  .commands {
+    display: block;
+    margin: var(--space-2) 0;
+    overflow-wrap: anywhere;
   }
   .label .badge {
     margin-left: 6px;
   }
   .hint {
-    word-break: break-all;
+    overflow-wrap: anywhere;
   }
 </style>

@@ -341,10 +341,18 @@ export interface OverlayState {
   hidden: boolean;
 }
 
+export interface HotkeysState {
+  /** Who decides about the keys; "xwayland": Luhave, but only while an X11 program has the keyboard. */
+  manager: "luhave" | "xwayland" | "desktop";
+  desktop_settings: boolean;
+  command: string;
+  list: HotkeyStatus[];
+}
+
 export interface HotkeyStatus {
   action: keyof Hotkeys;
   binding: string | null;
-  state: "active" | "in_use" | "failed" | "unbound";
+  state: "active" | "in_use" | "failed" | "unbound" | "asking";
   message: string | null;
 }
 
@@ -465,7 +473,9 @@ export const api = {
   notices: () => invoke<string[]>("notices"),
   dismissNotices: () => invoke<void>("dismiss_notices"),
   replayState: () => invoke<ReplayUiState>("replay_state"),
-  hotkeysState: () => invoke<HotkeyStatus[]>("hotkeys_state"),
+  hotkeysState: () => invoke<HotkeysState>("hotkeys_state"),
+  /** Linux only: the desktop's settings, or its question once more. */
+  configureHotkeys: () => invoke<void>("configure_hotkeys"),
   saveReplay: (seconds?: number) => invoke<ReplayUiState>("save_replay", { seconds: seconds ?? null }),
   recordingState: () => invoke<RecordingState>("recording_state"),
   startRecording: () => invoke<RecordingState>("start_recording"),

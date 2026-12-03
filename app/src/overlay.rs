@@ -129,7 +129,6 @@ fn set_hidden(app: &AppHandle, hidden: bool) {
 }
 
 /// Shortcut: hide the overlay, or show it again.
-#[cfg_attr(not(windows), allow(dead_code))]
 pub fn toggle_from_hotkey(app: &AppHandle) {
     let usable = app.state::<AppState>().settings().overlay.enabled && state(app).error.is_none();
     if !usable {

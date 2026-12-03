@@ -26,7 +26,7 @@
 
   const index = $derived(items.findIndex((i) => i.id === openId));
   const current = $derived(index >= 0 ? items[index] : null);
-  const shortcut = $derived(hotkeys.list.find((h) => h.action === "take_screenshot"));
+  const shortcut = $derived(hotkeys.of("take_screenshot"));
   const gridMin = $derived(
     { small: 180, medium: 240, large: 320 }[app.settings?.appearance.clip_grid_size ?? "medium"],
   );

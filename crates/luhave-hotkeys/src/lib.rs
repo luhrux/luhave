@@ -5,9 +5,14 @@
 //! program already owns a combination, registration fails and that is reported per action
 //! rather than silently ignored.
 //!
-//! Linux (X11 `XGrabKey`, Wayland GlobalShortcuts portal) is planned and not implemented yet.
+//! Linux: the desktop's GlobalShortcuts portal, or X11 `XGrabKey`; see `linux/mod.rs`.
 
 use luhave_settings::Hotkey;
+
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::{HotkeyService, Manager};
 
 #[cfg(windows)]
 mod windows_impl;
@@ -18,6 +23,8 @@ pub use windows_impl::{HotkeyService, feedback_sound};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Registration {
     Active,
+    /// The desktop decided on these keys (in its own words; empty if there are none).
+    Desktop(String),
     /// Another application already uses this combination.
     InUse,
     /// The key cannot be mapped or the OS rejected it for another reason.
@@ -37,9 +44,15 @@ pub enum HotkeyError {
 pub struct Binding {
     pub action: &'static str,
     pub hotkey: Hotkey,
+    /// What it does, for the desktop's settings.
+    pub description: &'static str,
 }
 
+/// Outcome per action.
+pub type Results = Vec<(&'static str, Registration)>;
+
 /// Windows virtual-key code for a canonical key name (see `luhave_settings::hotkey`).
+#[cfg(windows)]
 pub fn virtual_key(key: &str) -> Option<u32> {
     if key.len() == 1 {
         let c = key.as_bytes()[0];
@@ -98,7 +111,7 @@ pub fn virtual_key(key: &str) -> Option<u32> {
     })
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
     use luhave_settings::hotkey::NAMED_KEYS;
