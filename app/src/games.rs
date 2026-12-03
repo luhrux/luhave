@@ -85,6 +85,13 @@ pub fn current(app: &AppHandle) -> Option<ClipGame> {
         .map(Into::into)
 }
 
+/// Program file name of the current game.
+pub fn current_executable(app: &AppHandle) -> Option<String> {
+    let watcher = app.state::<GameWatcher>();
+    let i = watcher.lock();
+    i.tracker.current().map(|g| g.executable.clone())
+}
+
 /// The game of a clip that began at `since`, even if it was closed in the meantime.
 pub fn since(app: &AppHandle, since: Instant) -> Option<ClipGame> {
     app.state::<GameWatcher>()
@@ -244,15 +251,20 @@ fn stem(executable: &str) -> String {
     s.to_owned()
 }
 
+fn title(a: &App) -> Option<String> {
+    let mut titles = a.windows.iter().map(|w| w.title.clone());
+    titles.find(|t| !t.trim().is_empty())
+}
+
 fn candidates(apps: Vec<App>, own_pid: u32) -> Vec<Candidate> {
     let mut out: Vec<Candidate> = Vec::new();
     for a in apps {
         let key = executable_key(&a.executable);
-        let Some(title) = a.titles.into_iter().find(|t| !t.trim().is_empty()) else {
+        let Some(title) = title(&a) else {
             continue;
         };
         // The desktop itself belongs to explorer.exe.
-        if a.cloaked
+        if a.cloaked()
             || key == "explorer.exe"
             || a.pid == own_pid
             || out.iter().any(|c| c.key == key)
@@ -338,9 +350,15 @@ mod tests {
             pid,
             executable: exe.into(),
             path: None,
-            titles: vec![String::new(), title.into()],
+            windows: ["", title]
+                .map(|t| luhave_games::Window {
+                    handle: 0,
+                    title: t.into(),
+                    area: 1,
+                    cloaked,
+                })
+                .into(),
             foreground: false,
-            cloaked,
         };
         let list = candidates(
             vec![

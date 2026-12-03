@@ -27,8 +27,24 @@ pub struct App {
     pub executable: String,
     /// Full path. `None` when the system refused to tell.
     pub path: Option<PathBuf>,
-    pub titles: Vec<String>,
+    pub windows: Vec<Window>,
     pub foreground: bool,
+}
+
+impl App {
+    /// Whether all its windows are hidden by the system.
+    pub fn cloaked(&self) -> bool {
+        self.windows.iter().all(|w| w.cloaked)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Window {
+    /// Numeric value of the window handle.
+    pub handle: isize,
+    pub title: String,
+    /// In pixels; 0 while minimised.
+    pub area: i64,
     /// Hidden by the system (suspended store apps, other virtual desktops).
     pub cloaked: bool,
 }

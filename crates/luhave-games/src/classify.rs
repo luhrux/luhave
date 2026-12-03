@@ -162,7 +162,8 @@ impl Classifier {
         let exe = executable_key(&app.executable);
         let library = app.path.as_deref().and_then(library_folder);
         let minecraft = matches!(exe.as_str(), "javaw.exe" | "java.exe")
-            && app.titles.iter().any(|t| {
+            && app.windows.iter().any(|w| {
+                let t = &w.title;
                 (t.starts_with("Minecraft") || t.starts_with("Lunar Client"))
                     && !t.contains("Launcher")
             });
@@ -239,9 +240,13 @@ mod tests {
             pid: 1,
             executable: path.rsplit('/').next().unwrap().to_owned(),
             path: Some(path.into()),
-            titles: vec![title.into()],
+            windows: vec![crate::Window {
+                handle: 0,
+                title: title.into(),
+                area: 1,
+                cloaked: false,
+            }],
             foreground: false,
-            cloaked: false,
         }
     }
 

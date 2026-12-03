@@ -1,9 +1,9 @@
-//! One picture of a display, read back to system memory.
+//! One picture of a display or window, read back to system memory.
 
 use std::sync::mpsc::sync_channel;
 use std::time::Duration;
 
-use super::{CaptureOptions, D3dDevice, DisplayCapture, Monitor, Readback};
+use super::{CaptureOptions, D3dDevice, DisplayCapture, Readback, Target};
 use crate::{CaptureError, Result};
 
 /// Windows sends the current picture right after a capture starts, even on a still screen.
@@ -16,14 +16,14 @@ pub struct Image {
     pub bgrx: Vec<u8>,
 }
 
-/// Take one picture of `monitor`, without the mouse pointer. Independent of running captures.
-pub fn capture_still(monitor: Monitor) -> Result<Image> {
+/// Take one picture of `target`, without the mouse pointer. Independent of running captures.
+pub fn capture_still(target: Target) -> Result<Image> {
     let device = D3dDevice::new()?;
     let (tx, rx) = sync_channel(1);
     let dev = device.clone();
     let capture = DisplayCapture::start(
         &device,
-        monitor,
+        target,
         CaptureOptions {
             capture_cursor: false,
             min_update_interval_100ns: None,

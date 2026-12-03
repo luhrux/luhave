@@ -43,6 +43,7 @@ pub struct ReplayUiState {
 #[cfg(windows)]
 #[derive(Clone, PartialEq)]
 struct Applied {
+    source: luhave_settings::CaptureSource,
     video: luhave_settings::VideoSettings,
     audio_encoding: luhave_settings::AudioEncoding,
     audio_sources: luhave_engine::AudioSettings,
@@ -56,6 +57,8 @@ struct Inner {
     #[cfg(windows)]
     applied: Option<Applied>,
     error: Option<String>,
+    /// Not running because what it should record is not there; tried again until it is.
+    source_missing: bool,
     last_saved: Option<SavedReplay>,
 }
 
@@ -76,7 +79,7 @@ pub fn ui_state(app: &AppHandle) -> ReplayUiState {
     let state = app.state::<crate::state::AppState>();
     let (enabled, only_in_games) = {
         let s = state.settings();
-        (s.replay.enabled, waits_for_game(&s))
+        (s.replay.enabled, crate::source::waits_for_game(&s))
     };
     let waiting_for_game = only_in_games && crate::games::current(app).is_none();
     let waiting_for_encoders = state.encoders().is_none();
@@ -100,11 +103,6 @@ pub fn emit_state(app: &AppHandle) {
     if let Err(e) = app.emit(REPLAY_STATE_EVENT, ui_state(app)) {
         tracing::warn!(error = %e, "could not emit replay state");
     }
-}
-
-/// Whether the buffer runs only while a game does.
-fn waits_for_game(settings: &luhave_settings::Settings) -> bool {
-    settings.games.enabled && settings.games.replay_only_in_games
 }
 
 /// Apply the replay settings on a worker thread (start, restart or stop the buffer).
@@ -141,6 +139,7 @@ fn apply(app: &AppHandle) {
         let mut i = ctl.lock();
         i.applied = None;
         i.error = error;
+        i.source_missing = false;
     };
 
     if !settings.replay.enabled {
@@ -148,7 +147,7 @@ fn apply(app: &AppHandle) {
         return;
     }
     let game = crate::games::current(app);
-    if waits_for_game(&settings) && game.is_none() {
+    if crate::source::waits_for_game(&settings) && game.is_none() {
         stop(&ctl, None);
         return;
     }
@@ -183,7 +182,16 @@ fn apply(app: &AppHandle) {
     };
     let audio_sources = crate::audio::engine_settings(&settings);
     engine.set_audio_settings(audio_sources.clone());
+    let missing = |error: String| {
+        stop(&ctl, Some(error));
+        ctl.lock().source_missing = true;
+    };
+    let source = match crate::source::fixed(app, &settings.capture.source) {
+        Ok(s) => s,
+        Err(e) => return stop(&ctl, Some(e)),
+    };
     let desired = Applied {
+        source,
         video: profile.video.clone(),
         audio_encoding: profile.audio,
         audio_sources,
@@ -194,10 +202,15 @@ fn apply(app: &AppHandle) {
     if ctl.lock().applied.as_ref() == Some(&desired) {
         return; // already running exactly like this
     }
+    let target = match crate::source::resolve(app, &desired.source) {
+        Ok(t) => t,
+        Err(e) => return missing(format!("Instant replay is waiting. {e}")),
+    };
     if let Err(e) = engine.stop_replay() {
         tracing::error!(error = %e, "stopping instant replay before restart");
     }
     let result = engine.start_replay(luhave_engine::ReplaySpec {
+        target,
         profile,
         backend,
         duration_secs: desired.secs,
@@ -208,6 +221,7 @@ fn apply(app: &AppHandle) {
         Ok(()) => {
             i.applied = Some(desired);
             i.error = None;
+            i.source_missing = false;
         }
         Err(e) => {
             tracing::error!(error = %e, "could not start instant replay");
@@ -217,6 +231,40 @@ fn apply(app: &AppHandle) {
     }
     drop(i);
     crate::audio::emit_state(app); // audio sources may have started or changed
+}
+
+/// What the replay buffer follows.
+#[cfg(windows)]
+pub fn source(app: &AppHandle) -> Option<luhave_settings::CaptureSource> {
+    let ctl = app.state::<ReplayControl>();
+    let inner = ctl.lock();
+    inner.applied.as_ref().map(|a| a.source.clone())
+}
+
+/// The recorded window was closed or the display unplugged: start over as soon as it is back.
+#[cfg(windows)]
+pub fn source_gone(app: &AppHandle) {
+    app.state::<ReplayControl>().lock().applied = None;
+    apply(app);
+    emit_state(app);
+}
+
+/// Start the buffer if it only waits for a display or window that is there now.
+#[cfg(windows)]
+pub fn retry_missing_source(app: &AppHandle) {
+    if !app.state::<ReplayControl>().lock().source_missing {
+        return;
+    }
+    let source = app
+        .state::<crate::state::AppState>()
+        .settings()
+        .capture
+        .source
+        .clone();
+    if crate::source::resolve(app, &source).is_ok() {
+        apply(app);
+        emit_state(app);
+    }
 }
 
 #[tauri::command]

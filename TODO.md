@@ -55,7 +55,8 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [x] Applied settings verified in the output (see Phase 5)
 - [x] WGC display capture → D3D11 texture (`luhave-capture`): cursor option, borderless on Win11,
       MinUpdateInterval when supported, pool recreate on resolution change. Test: 46 frames/1.5 s, sizes + timestamps OK
-- [ ] WGC window/game capture (per-window item)
+- [x] Choice of screen, window or the running game's window (`Target`, `app/src/source.rs`); follows replaced windows,
+      waits for missing ones (`window_target.rs`, and in the app with two screens). Not yet tried with a real game
 - [ ] DXGI Desktop Duplication fallback
 - [x] D3D11 Video Processor: scale + letterbox + BGRA→NV12 (BT.709 limited) straight into encoder surfaces
 - [ ] P010 / HDR path

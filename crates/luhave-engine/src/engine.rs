@@ -1,5 +1,5 @@
-//! The engine: one display capture and one audio pipeline shared by all consumers (the
-//! instant-replay buffer and manual recordings).
+//! The engine: one audio pipeline and one capture per display or window, shared by all consumers
+//! (the instant-replay buffer and manual recordings).
 //!
 //! Lock order (never violated): engine `inner` → audio outputs → lane sinks → a sink →
 //! the replay ring.
@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
-use luhave_capture::{CaptureOptions, D3dDevice, DisplayCapture, Monitor};
+use luhave_capture::{CaptureOptions, D3dDevice, DisplayCapture, Target};
 use luhave_core::clock::Clock;
 use luhave_media::Backend;
 use luhave_media::mux::{Mp4Muxer, MuxLayout};
@@ -26,6 +26,7 @@ use crate::sinks::{FileSink, RingSink, SharedRing, SharedSink, lock_sink, shared
 use crate::{EngineError, Result};
 
 pub struct RecordingSpec {
+    pub target: Target,
     pub output: PathBuf,
     pub profile: RecordingProfile,
     /// Resolved encoder backend (see `ProbeReport::resolve`). Never substituted here.
@@ -33,6 +34,7 @@ pub struct RecordingSpec {
 }
 
 pub struct ReplaySpec {
+    pub target: Target,
     pub profile: RecordingProfile,
     pub backend: Backend,
     /// Seconds kept in memory (and saved by default).
@@ -114,11 +116,26 @@ struct RecordingState {
     shared: bool,
 }
 
+/// A captured display or window and the lanes it feeds.
+struct Feed {
+    target: Target,
+    /// Read by the capture callback.
+    lanes: Arc<RwLock<Vec<Arc<Lane>>>>,
+    /// Stops when dropped.
+    _capture: DisplayCapture,
+}
+
+impl Feed {
+    fn lanes(&self) -> Vec<Arc<Lane>> {
+        self.lanes.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+}
+
 #[derive(Default)]
 struct Inner {
+    /// Shared by all feeds; released with the last one.
     device: Option<D3dDevice>,
-    capture: Option<DisplayCapture>,
-    display: (u32, u32),
+    feeds: Vec<Feed>,
     audio: Option<AudioPipeline>,
     replay: Option<ReplayState>,
     recording: Option<RecordingState>,
@@ -127,8 +144,6 @@ struct Inner {
 /// Thread-safe facade; all methods may be called from any thread.
 pub struct Engine {
     inner: Mutex<Inner>,
-    /// Lanes fed by the capture callback.
-    lanes: Arc<RwLock<Vec<Arc<Lane>>>>,
     clock: Clock,
     audio_settings: Mutex<AudioSettings>,
     mic_muted: Arc<AtomicBool>,
@@ -144,7 +159,6 @@ impl Engine {
     pub fn new() -> Self {
         Self {
             inner: Mutex::default(),
-            lanes: Arc::default(),
             clock: Clock::new(),
             audio_settings: Mutex::new(AudioSettings {
                 system: Some(1.0),
@@ -179,27 +193,20 @@ impl Engine {
 
     // ---------------------------------------------------------------- shared resources
 
-    /// The shared GPU device and the size of the captured display.
-    fn device(inner: &mut Inner) -> Result<(D3dDevice, (u32, u32))> {
-        if let (Some(d), Some(_)) = (&inner.device, &inner.capture) {
-            return Ok((d.clone(), inner.display));
-        }
-        let device = D3dDevice::new()?;
-        inner.display = Monitor::primary().capture_size()?;
-        inner.device = Some(device.clone());
-        Ok((device, inner.display))
-    }
-
-    /// Start the capture, or replace the running one without a gap.
+    /// Start capturing `target` for `lanes`.
     ///
-    /// Windows sends the current picture once when a capture starts and then only when the
-    /// screen changes. So every new lane needs a capture that starts after it is connected;
-    /// otherwise it would record nothing until something moves.
-    fn start_capture(&self, inner: &mut Inner, device: &D3dDevice) -> Result<()> {
-        let lanes = self.lanes.clone();
-        let capture = DisplayCapture::start(
+    /// Windows sends the current picture once when a capture starts and then only when something
+    /// changes. So every new lane needs a capture that starts after it is connected; otherwise it
+    /// would record nothing until something moves.
+    fn start_capture(
+        device: &D3dDevice,
+        target: Target,
+        lanes: &Arc<RwLock<Vec<Arc<Lane>>>>,
+    ) -> Result<DisplayCapture> {
+        let lanes = lanes.clone();
+        Ok(DisplayCapture::start(
             device,
-            Monitor::primary(),
+            target,
             CaptureOptions {
                 capture_cursor: true,
                 min_update_interval_100ns: None,
@@ -210,34 +217,108 @@ impl Engine {
                     lane.on_frame(tex);
                 }
             },
-        )?;
-        inner.capture = Some(capture);
-        Ok(())
+        )?)
     }
 
-    fn lane_for(&self, inner: &mut Inner, config: &LaneConfig) -> Result<(Arc<Lane>, bool)> {
-        let existing = [
+    /// A lane that records `target` with these settings: the running one, or a new one.
+    fn lane_for(
+        &self,
+        inner: &mut Inner,
+        target: Target,
+        config: &LaneConfig,
+    ) -> Result<(Arc<Lane>, bool)> {
+        let feed = inner.feeds.iter().position(|f| f.target == target);
+        let running = feed.map(|i| inner.feeds[i].lanes()).unwrap_or_default();
+        if let Some(l) = running.iter().find(|l| &l.config == config) {
+            return Ok((l.clone(), true));
+        }
+        let size = target.capture_size()?;
+        let device = match &inner.device {
+            Some(d) => d.clone(),
+            None => D3dDevice::new()?,
+        };
+        let lane = Lane::start(&device, size, config.clone(), self.clock)?;
+        let lanes = Arc::new(RwLock::new([running, vec![lane.clone()]].concat()));
+        let capture = match Self::start_capture(&device, target, &lanes) {
+            Ok(c) => c,
+            Err(e) => {
+                let _ = lane.stop();
+                return Err(e);
+            }
+        };
+        let new = Feed {
+            target,
+            lanes,
+            _capture: capture,
+        };
+        // Replacing a running capture leaves no gap: the new one already delivers.
+        match feed {
+            Some(i) => inner.feeds[i] = new,
+            None => inner.feeds.push(new),
+        }
+        inner.device = Some(device);
+        Ok((lane, false))
+    }
+
+    /// Stop a lane that nobody uses any more, and its capture if it was the last one.
+    fn release_lane(inner: &mut Inner, lane: &Arc<Lane>) -> Result<()> {
+        let used = [
             inner.replay.as_ref().map(|r| &r.att.lane),
             inner.recording.as_ref().map(|r| &r.att.lane),
         ]
         .into_iter()
         .flatten()
-        .find(|l| &l.config == config)
-        .cloned();
-        if let Some(l) = existing {
-            return Ok((l, true));
+        .any(|l| Arc::ptr_eq(l, lane));
+        if used {
+            return Ok(());
         }
-        let (device, display) = Self::device(inner)?;
-        let lane = Lane::start(&device, display, config.clone(), self.clock)?;
-        self.lanes
-            .write()
-            .unwrap_or_else(|e| e.into_inner())
-            .push(lane.clone());
-        if let Err(e) = self.start_capture(inner, &device) {
-            self.release_unused_lane(inner, &lane);
-            return Err(e);
+        for f in &inner.feeds {
+            f.lanes
+                .write()
+                .unwrap_or_else(|e| e.into_inner())
+                .retain(|l| !Arc::ptr_eq(l, lane));
         }
-        Ok((lane, false))
+        let result = lane.stop();
+        inner.feeds.retain(|f| !f.lanes().is_empty());
+        if inner.feeds.is_empty() {
+            inner.device = None;
+        }
+        result
+    }
+
+    fn target_of(inner: &Inner, lane: &Arc<Lane>) -> Option<Target> {
+        inner
+            .feeds
+            .iter()
+            .find(|f| f.lanes().iter().any(|l| Arc::ptr_eq(l, lane)))
+            .map(|f| f.target)
+    }
+
+    /// What the replay buffer records right now.
+    pub fn replay_target(&self) -> Option<Target> {
+        let inner = lock(&self.inner);
+        Self::target_of(&inner, &inner.replay.as_ref()?.att.lane)
+    }
+
+    /// What the manual recording records right now.
+    pub fn recording_target(&self) -> Option<Target> {
+        let inner = lock(&self.inner);
+        Self::target_of(&inner, &inner.recording.as_ref()?.att.lane)
+    }
+
+    /// Go on with `new` wherever `old` is recorded, e.g. after a game opened another window. The
+    /// files keep their size; a picture with another shape gets black bars.
+    pub fn retarget(&self, old: Target, new: Target) -> Result<()> {
+        let mut inner = lock(&self.inner);
+        let Some(device) = inner.device.clone() else {
+            return Ok(());
+        };
+        for f in inner.feeds.iter_mut().filter(|f| f.target == old) {
+            f._capture = Self::start_capture(&device, new, &f.lanes)?;
+            f.target = new;
+            tracing::info!(?old, ?new, "recording another display or window");
+        }
+        Ok(())
     }
 
     /// The audio pipeline for new consumers, (re)created if the settings changed and nobody
@@ -344,32 +425,7 @@ impl Engine {
             p.detach(id);
         }
         let end = lock_sink(&att.sink).finish();
-        // Release the lane if nobody else uses it.
-        let lane_in_use = inner
-            .replay
-            .as_ref()
-            .is_some_and(|r| Arc::ptr_eq(&r.att.lane, &att.lane))
-            || inner
-                .recording
-                .as_ref()
-                .is_some_and(|r| Arc::ptr_eq(&r.att.lane, &att.lane));
-        let mut release = Ok(());
-        if !lane_in_use {
-            self.lanes
-                .write()
-                .unwrap_or_else(|e| e.into_inner())
-                .retain(|l| !Arc::ptr_eq(l, &att.lane));
-            release = att.lane.stop();
-            if self
-                .lanes
-                .read()
-                .unwrap_or_else(|e| e.into_inner())
-                .is_empty()
-            {
-                inner.capture = None; // stops WGC
-                inner.device = None;
-            }
-        }
+        let release = Self::release_lane(inner, &att.lane);
         if inner.audio.as_ref().is_some_and(AudioPipeline::is_unused) {
             inner.audio = None;
         }
@@ -391,7 +447,7 @@ impl Engine {
             video: spec.profile.video.clone(),
             backend: spec.backend,
         };
-        let (lane, _) = self.lane_for(&mut inner, &config)?;
+        let (lane, _) = self.lane_for(&mut inner, spec.target, &config)?;
         let ring: SharedRing = Arc::new(Mutex::new(ReplayRing::new(
             1_000_000,
             f64::from(spec.duration_secs),
@@ -407,7 +463,7 @@ impl Engine {
         ) {
             Ok(a) => a,
             Err(e) => {
-                self.release_unused_lane(&mut inner, &lane);
+                let _ = Self::release_lane(&mut inner, &lane);
                 return Err(e);
             }
         };
@@ -424,33 +480,6 @@ impl Engine {
             max_bytes: spec.max_memory_bytes,
         });
         Ok(())
-    }
-
-    fn release_unused_lane(&self, inner: &mut Inner, lane: &Arc<Lane>) {
-        let used = inner
-            .replay
-            .as_ref()
-            .is_some_and(|r| Arc::ptr_eq(&r.att.lane, lane))
-            || inner
-                .recording
-                .as_ref()
-                .is_some_and(|r| Arc::ptr_eq(&r.att.lane, lane));
-        if !used {
-            self.lanes
-                .write()
-                .unwrap_or_else(|e| e.into_inner())
-                .retain(|l| !Arc::ptr_eq(l, lane));
-            let _ = lane.stop();
-            if self
-                .lanes
-                .read()
-                .unwrap_or_else(|e| e.into_inner())
-                .is_empty()
-            {
-                inner.capture = None;
-                inner.device = None;
-            }
-        }
     }
 
     pub fn stop_replay(&self) -> Result<()> {
@@ -581,7 +610,7 @@ impl Engine {
             video: spec.profile.video.clone(),
             backend: spec.backend,
         };
-        let (lane, shared_lane) = self.lane_for(&mut inner, &config)?;
+        let (lane, shared_lane) = self.lane_for(&mut inner, spec.target, &config)?;
         // Sharing with the replay: start from the most recent buffered keyframe (video and
         // audio), so the recording begins immediately and decodes from its first frame.
         let ring = inner
@@ -608,7 +637,7 @@ impl Engine {
         let att = match att {
             Ok(a) => a,
             Err(e) => {
-                self.release_unused_lane(&mut inner, &lane);
+                let _ = Self::release_lane(&mut inner, &lane);
                 return Err(e);
             }
         };

@@ -29,7 +29,7 @@ Test versions are on the [releases page](https://github.com/luhrux/luhave/releas
 | Add a game, ignore one, or give it its own quality | Games |
 | Change hotkeys, folders or colors | Settings |
 
-Luhave records the primary display. It reads only the names of open windows and programs to recognize
+Luhave records the primary display unless you choose another screen, a window or the running game. It reads only the names of open windows and programs to recognize
 games. It never touches a game's memory or files.
 
 ## What has been tested

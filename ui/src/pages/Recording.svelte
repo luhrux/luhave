@@ -7,6 +7,7 @@
   import SizeEstimates from "../lib/SizeEstimates.svelte";
   import RecordControl from "../lib/RecordControl.svelte";
   import ReplayControl from "../lib/ReplayControl.svelte";
+  import SourcePicker from "../lib/SourcePicker.svelte";
   import AudioSettings from "../lib/AudioSettings.svelte";
 
   const s = $derived(app.settings as Settings);
@@ -55,8 +56,10 @@
   <section class="card">
     <h2>Record</h2>
     <RecordControl />
+    <SourcePicker />
     <p class="hint faint">
-      Records the primary display and the audio sources below, using the recording profile.
+      Uses the recording profile and the audio sources below. A change here restarts the replay
+      buffer; a running recording keeps what it started with.
       Recordings are written crash-safe and appear in Clips when you stop. If the recording and
       replay profiles encode identically, both share one encoder.
     </p>

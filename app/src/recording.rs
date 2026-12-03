@@ -45,6 +45,7 @@ struct Active {
     codec: luhave_settings::VideoCodec,
     started: std::time::Instant,
     game: Option<crate::games::ClipGame>,
+    source: luhave_settings::CaptureSource,
 }
 
 #[derive(Default)]
@@ -160,6 +161,30 @@ pub fn toggle_from_hotkey(app: &AppHandle) {
     });
 }
 
+/// What the running recording follows.
+#[cfg(windows)]
+pub fn source(app: &AppHandle) -> Option<luhave_settings::CaptureSource> {
+    let slot = app.state::<RecordingSlot>();
+    let inner = slot.lock();
+    inner.active.as_ref().map(|a| a.source.clone())
+}
+
+/// Finish the recording on Luhave's own account and tell the user why.
+#[cfg(windows)]
+pub fn stop_because(app: &AppHandle, reason: &str) {
+    let result = stop_blocking(app);
+    tracing::info!(reason, "recording stopped");
+    let notice = match &result {
+        Ok(()) => reason.to_owned(),
+        Err(e) => e.clone(),
+    };
+    app.state::<AppState>().push_notice(notice);
+    crate::emit_notices(app);
+    crate::hotkeys::feedback(app, result.is_ok());
+    let _ = app.emit(LIBRARY_CHANGED_EVENT, ());
+    emit_state(app);
+}
+
 /// Stop and finalise any active recording (used on application exit).
 pub fn stop_on_exit(app: &AppHandle) {
     #[cfg(windows)]
@@ -215,6 +240,8 @@ fn start_blocking(app: &AppHandle) -> Result<(), String> {
             ));
         }
     };
+    let source = crate::source::fixed(app, &settings.capture.source)?;
+    let target = crate::source::resolve(app, &source)?;
     let dir = settings
         .storage
         .clips_dir
@@ -228,6 +255,7 @@ fn start_blocking(app: &AppHandle) -> Result<(), String> {
     // Shares the instant-replay encoder automatically when the profiles encode identically.
     app.state::<luhave_engine::Engine>()
         .start_recording(RecordingSpec {
+            target,
             output: output.clone(),
             profile: profile.clone(),
             backend,
@@ -251,6 +279,7 @@ fn start_blocking(app: &AppHandle) -> Result<(), String> {
         codec: profile.video.codec,
         started: std::time::Instant::now(),
         game,
+        source,
     });
     Ok(())
 }

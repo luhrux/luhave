@@ -4,13 +4,15 @@ mod convert;
 mod device;
 mod readback;
 mod still;
+mod target;
 mod wgc;
 
 pub use convert::{Converter, placement};
 pub use device::D3dDevice;
 pub use readback::Readback;
 pub use still::{Image, capture_still};
-pub use wgc::{CaptureOptions, DisplayCapture, Monitor};
+pub use target::{DisplayInfo, Monitor, Target, Window, displays};
+pub use wgc::{CaptureOptions, DisplayCapture};
 
 /// The GPU texture type frames are delivered as (re-exported so engine code does not
 /// need its own `windows` dependency).

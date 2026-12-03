@@ -3,6 +3,8 @@
   import { api } from "./api";
   import { recording } from "./recording.svelte";
   import { describe, encoders } from "./encoders.svelte";
+  import { sourceLabel } from "./source.svelte";
+  import { app } from "./state.svelte";
   import { formatBytes, formatDuration } from "./format";
 
   let { compact = false }: { compact?: boolean } = $props();
@@ -31,7 +33,7 @@
     {:else if !enc.ok}
       <span class="warn">{enc.text}</span>
     {:else}
-      <span class="faint">Primary display · {enc.text}</span>
+      <span class="faint">{sourceLabel(app.settings?.capture.source)} · {enc.text}</span>
     {/if}
   </div>
 

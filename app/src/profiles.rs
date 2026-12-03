@@ -43,21 +43,19 @@ pub enum ProfileCheck {
     },
 }
 
-/// Size of the display that gets recorded.
+/// Size of what gets recorded.
 #[cfg(windows)]
-fn display_size() -> Result<(u32, u32), String> {
-    luhave_engine::primary_display_size().map_err(|e| e.to_string())
-}
+use crate::source::size as source_size;
 
 #[cfg(not(windows))]
-fn display_size() -> Result<(u32, u32), String> {
+fn source_size(_app: &AppHandle) -> Result<(u32, u32), String> {
     Err("Capture is not implemented on this platform yet.".into())
 }
 
-fn output_size(v: &VideoSettings) -> Result<(u32, u32), String> {
+fn output_size(app: &AppHandle, v: &VideoSettings) -> Result<(u32, u32), String> {
     match v.resolution {
         Resolution::Fixed { width, height } => Ok((width, height)),
-        Resolution::Native => display_size().map(|(w, h)| (w & !1, h & !1)),
+        Resolution::Native => source_size(app).map(|(w, h)| (w & !1, h & !1)),
     }
 }
 
@@ -86,7 +84,7 @@ fn check(app: &AppHandle, p: &RecordingProfile) -> ProfileCheck {
     if p.audio.codec != AudioCodec::Aac {
         return failed("Opus audio is not supported yet. Choose AAC.".into());
     }
-    let (width, height) = match output_size(v) {
+    let (width, height) = match output_size(app, v) {
         Ok(s) => s,
         Err(e) => return failed(e),
     };
@@ -158,8 +156,8 @@ pub struct ProfileHints {
 
 /// What the quality presets mean for this codec, size and frame rate.
 #[tauri::command]
-pub async fn profile_hints(video: VideoSettings) -> Result<ProfileHints, String> {
-    let (width, height) = output_size(&video)?;
+pub async fn profile_hints(app: AppHandle, video: VideoSettings) -> Result<ProfileHints, String> {
+    let (width, height) = output_size(&app, &video)?;
     let codec = video.codec;
     let range = |rc: RateControl| {
         let r = luhave_media::encoders::quality_range(codec, &rc);

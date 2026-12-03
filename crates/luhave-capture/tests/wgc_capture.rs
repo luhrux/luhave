@@ -6,7 +6,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use luhave_capture::{CaptureOptions, D3dDevice, DisplayCapture, Monitor};
+use luhave_capture::{CaptureOptions, D3dDevice, DisplayCapture, Monitor, Target};
 
 fn enabled() -> bool {
     std::env::var_os("LUHAVE_CAPTURE_TESTS").is_some()
@@ -22,7 +22,7 @@ fn captures_primary_display_frames() {
     let sink = frames.clone();
     let capture = DisplayCapture::start(
         &device,
-        Monitor::primary(),
+        Target::Monitor(Monitor::primary()),
         CaptureOptions {
             capture_cursor: true,
             min_update_interval_100ns: None,

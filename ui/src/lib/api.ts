@@ -96,6 +96,17 @@ export interface GameCandidate {
   title: string;
 }
 
+export type CaptureSource =
+  | { kind: "main_display" }
+  | { kind: "display"; id: string; name: string }
+  | { kind: "game" }
+  | { kind: "window"; executable: string; title: string };
+
+export interface SourceChoices {
+  displays: { id: string; name: string; width: number; height: number; primary: boolean }[];
+  windows: { executable: string; title: string }[];
+}
+
 export interface Settings {
   version: number;
   general: { first_run_complete: boolean; start_minimized: boolean; close_to_tray: boolean; hotkey_sound: boolean };
@@ -109,6 +120,7 @@ export interface Settings {
     support_button: boolean;
   };
   storage: { clips_dir: string | null; screenshots_dir: string | null };
+  capture: { source: CaptureSource };
   replay: { enabled: boolean; duration_secs: number; max_memory_mb: number; profile_id: string };
   recording: { profile_id: string };
   screenshots: { format: "png" | "jpeg"; jpeg_quality: number; notify: boolean };
@@ -401,7 +413,8 @@ export const api = {
   deleteClip: (id: number) => invoke<void>("delete_clip", { id }),
   revealClip: (id: number) => invoke<void>("reveal_clip", { id }),
   trimClip: (id: number, startMs: number, endMs: number) => invoke<Clip>("trim_clip", { id, startMs, endMs }),
-  /** Saves a picture of the main display; returns its id. */
+  captureSources: () => invoke<SourceChoices>("capture_sources"),
+  /** Saves a picture of what is set to be recorded; returns its id. */
   takeScreenshot: () => invoke<number>("take_screenshot"),
   listScreenshots: (limit: number, offset: number) =>
     invoke<{ items: Screenshot[]; total: number }>("list_screenshots", { limit, offset }),

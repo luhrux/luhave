@@ -17,7 +17,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, PWSTR};
 
-use crate::{App, ScanError};
+use crate::{App, ScanError, Window};
 
 /// Smaller windows are tooltips, overlays and tray helpers.
 const MIN_SIZE: (i32, i32) = (320, 240);
@@ -36,22 +36,22 @@ fn pid_of(hwnd: HWND) -> u32 {
     pid
 }
 
-/// A main window large enough to play in, or a minimised one.
-fn is_candidate(hwnd: HWND) -> bool {
+/// Size of a main window large enough to play in (0 if minimised). `None` for other windows.
+fn candidate_area(hwnd: HWND) -> Option<i64> {
     // SAFETY: read-only queries that fail cleanly for stale handles.
     unsafe {
         if !IsWindowVisible(hwnd).as_bool()
             || GetWindow(hwnd, GW_OWNER).is_ok_and(|o| !o.is_invalid())
         {
-            return false;
+            return None;
         }
         if IsIconic(hwnd).as_bool() {
-            return true;
+            return Some(0);
         }
         let mut r = RECT::default();
-        GetWindowRect(hwnd, &mut r).is_ok()
-            && r.right - r.left >= MIN_SIZE.0
-            && r.bottom - r.top >= MIN_SIZE.1
+        GetWindowRect(hwnd, &mut r).ok()?;
+        let (w, h) = (r.right - r.left, r.bottom - r.top);
+        (w >= MIN_SIZE.0 && h >= MIN_SIZE.1).then(|| i64::from(w) * i64::from(h))
     }
 }
 
@@ -127,17 +127,21 @@ pub fn scan() -> Result<Vec<App>, ScanError> {
 
     let mut apps: Vec<App> = Vec::new();
     for hwnd in windows {
-        if !is_candidate(hwnd) {
+        let Some(area) = candidate_area(hwnd) else {
             continue;
-        }
+        };
         let pid = pid_of(hwnd);
         if pid == 0 {
             continue;
         }
-        let (title, cloaked) = (title(hwnd), is_cloaked(hwnd));
+        let window = Window {
+            handle: hwnd.0 as isize,
+            title: title(hwnd),
+            area,
+            cloaked: is_cloaked(hwnd),
+        };
         if let Some(a) = apps.iter_mut().find(|a| a.pid == pid) {
-            a.titles.push(title);
-            a.cloaked &= cloaked;
+            a.windows.push(window);
             continue;
         }
         let path = process_path(pid);
@@ -150,9 +154,8 @@ pub fn scan() -> Result<Vec<App>, ScanError> {
             pid,
             executable,
             path,
-            titles: vec![title],
+            windows: vec![window],
             foreground: pid == front,
-            cloaked,
         });
     }
     if apps.iter().any(|a| a.executable.is_empty()) {

@@ -35,4 +35,4 @@ pub type Result<T> = std::result::Result<T, CaptureError>;
 pub mod windows_wgc;
 
 #[cfg(windows)]
-pub use windows_wgc::{CaptureOptions, Converter, D3dDevice, DisplayCapture, Monitor};
+pub use windows_wgc::{CaptureOptions, Converter, D3dDevice, DisplayCapture, Monitor, Target};

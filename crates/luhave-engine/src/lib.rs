@@ -33,9 +33,5 @@ mod sinks;
 pub use audio::{AudioSettings, AudioSourceStatus};
 #[cfg(windows)]
 pub use engine::{Engine, RecordingSpec, RecordingSummary, ReplaySaved, ReplaySpec, ReplayStatus};
-
-/// Size of the display that gets captured (the primary one), in physical pixels.
 #[cfg(windows)]
-pub fn primary_display_size() -> Result<(u32, u32)> {
-    Ok(luhave_capture::Monitor::primary().capture_size()?)
-}
+pub use luhave_capture::Target;

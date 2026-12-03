@@ -12,6 +12,7 @@ mod recording;
 mod recovery;
 mod replay;
 mod screenshots;
+mod source;
 mod state;
 
 use luhave_core::AppPaths;
@@ -113,6 +114,7 @@ fn run() -> Result<(), String> {
             clips::delete_clip,
             clips::reveal_clip,
             clips::trim_clip,
+            source::capture_sources,
             screenshots::take_screenshot,
             screenshots::list_screenshots,
             screenshots::open_screenshot,
@@ -133,6 +135,8 @@ fn run() -> Result<(), String> {
                 std::process::exit(1);
             }
             games::spawn(app.handle().clone());
+            #[cfg(windows)]
+            source::spawn_watcher(app.handle().clone());
             spawn_encoder_probe(app.handle().clone());
             hotkeys::init(app.handle());
             clips::spawn_thumbnailer(app.handle().clone());

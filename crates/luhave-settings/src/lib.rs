@@ -25,6 +25,7 @@ pub struct Settings {
     pub general: General,
     pub appearance: Appearance,
     pub storage: Storage,
+    pub capture: Capture,
     pub replay: Replay,
     pub recording: Recording,
     pub screenshots: Screenshots,
@@ -42,6 +43,7 @@ impl Default for Settings {
             general: General::default(),
             appearance: Appearance::default(),
             storage: Storage::default(),
+            capture: Capture::default(),
             replay: Replay {
                 profile_id: profiles[0].id.clone(),
                 ..Replay::default()
@@ -150,6 +152,26 @@ pub struct Storage {
     pub clips_dir: Option<PathBuf>,
     /// Screenshots directory. `None` = OS default (`Pictures/Luhave`).
     pub screenshots_dir: Option<PathBuf>,
+}
+
+/// What gets recorded.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum CaptureSource {
+    #[default]
+    MainDisplay,
+    /// `id` as given by the system; `name` is only shown.
+    Display { id: String, name: String },
+    /// The window of the game that is running.
+    Game,
+    /// A window of the program `executable`, if possible the one titled `title`.
+    Window { executable: String, title: String },
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Capture {
+    pub source: CaptureSource,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -795,6 +817,10 @@ mod tests {
         let mut s = Settings::default();
         s.appearance.accent = "#ff0055".into();
         s.replay.duration_secs = 120;
+        s.capture.source = CaptureSource::Display {
+            id: r"\\?\DISPLAY#X".into(),
+            name: "Left".into(),
+        };
         save(&path, &s).unwrap();
         let loaded = load(&path).unwrap();
         assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);

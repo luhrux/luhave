@@ -9,7 +9,7 @@ use std::process::Command;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use luhave_engine::{Engine, RecordingSpec, ReplaySpec};
+use luhave_engine::{Engine, RecordingSpec, ReplaySpec, Target};
 use luhave_media::{Backend, Resolved, probe_all};
 use luhave_settings::{
     EncoderChoice, RateControl, RecordingProfile, Resolution, VideoCodec, default_profiles,
@@ -21,6 +21,10 @@ static SERIAL: Mutex<()> = Mutex::new(());
 /// One failed test must not fail the others through a poisoned lock.
 fn serial() -> std::sync::MutexGuard<'static, ()> {
     SERIAL.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+fn main_display() -> Target {
+    Target::Monitor(luhave_capture::Monitor::primary())
 }
 
 fn enabled() -> bool {
@@ -257,6 +261,7 @@ fn manual_recording() {
     let engine = Engine::new();
     engine
         .start_recording(RecordingSpec {
+            target: main_display(),
             output: out.clone(),
             profile,
             backend,
@@ -309,6 +314,7 @@ fn instant_replay_saves_and_shared_recording() {
     let engine = Engine::new();
     engine
         .start_replay(ReplaySpec {
+            target: main_display(),
             profile: replay_profile.clone(),
             backend,
             duration_secs: 10,
@@ -338,6 +344,7 @@ fn instant_replay_saves_and_shared_recording() {
     let rec = out_dir().join("luhave-test-shared-recording.mp4");
     engine
         .start_recording(RecordingSpec {
+            target: main_display(),
             output: rec.clone(),
             profile: replay_profile.clone(),
             backend,
@@ -365,6 +372,7 @@ fn instant_replay_saves_and_shared_recording() {
     let rec2 = out_dir().join("luhave-test-separate-recording.mp4");
     engine
         .start_recording(RecordingSpec {
+            target: main_display(),
             output: rec2.clone(),
             profile: other,
             backend: b2,
@@ -479,6 +487,7 @@ fn audio_is_in_sync_with_video() {
     let t0 = std::time::Instant::now();
     engine
         .start_recording(RecordingSpec {
+            target: main_display(),
             output: out.clone(),
             profile,
             backend,
@@ -564,6 +573,7 @@ fn record(profile: RecordingProfile, backend: Backend, name: &str, secs: u64) ->
     let engine = Engine::new();
     engine
         .start_recording(RecordingSpec {
+            target: main_display(),
             output: out.clone(),
             profile,
             backend,
@@ -638,7 +648,7 @@ fn profile_settings_reach_the_file() {
         let f = record(p, backend, "luhave-test-settings-cqp.mp4", 3);
         let (a, (profile, _, reorder, types)) = (probe(&f), video_details(&f));
         cleanup(&[&f]);
-        let display = luhave_engine::primary_display_size().unwrap();
+        let display = main_display().capture_size().unwrap();
         assert_eq!(
             (a.width as u32, a.height as u32),
             (display.0 & !1, display.1 & !1)
@@ -708,6 +718,7 @@ fn second_encoder_starts_on_a_still_screen() {
     let engine = Engine::new();
     engine
         .start_replay(ReplaySpec {
+            target: main_display(),
             profile: replay,
             backend,
             duration_secs: 10,
@@ -719,6 +730,7 @@ fn second_encoder_starts_on_a_still_screen() {
     let out = out_dir().join("luhave-test-second-encoder.mp4");
     engine
         .start_recording(RecordingSpec {
+            target: main_display(),
             output: out.clone(),
             profile,
             backend,
