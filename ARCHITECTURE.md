@@ -229,6 +229,12 @@ WASAPI capture (default mic) ─────┤  → SampleTimeline per source (
   4. Push a user-visible notice and remove the journal entry.
 - Only files Luhave itself journaled are touched. Nothing is guessed from the folder contents.
 
+### 2.2.4 Screenshots (implemented, Windows)
+- `capture_still` starts its own short capture on its own GPU device and reads back the first picture, without the
+  mouse pointer. It shares nothing with a running replay or recording, so it cannot disturb them.
+- PNG and JPEG are written by FFmpeg's own encoders. JPEG keeps full color resolution so small text stays sharp.
+- Thumbnails are cache files, made when a screenshot is listed and no thumbnail exists yet.
+
 ### 2.3 Instant replay: **in-memory encoded-packet ring buffer**
 
 Options evaluated: rolling segment files on disk, a raw-frame circular buffer, and an

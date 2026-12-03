@@ -196,7 +196,6 @@ pub struct Screenshots {
     pub format: ImageFormat,
     /// 1–100, used for JPEG only.
     pub jpeg_quality: u8,
-    pub notify: bool,
 }
 
 impl Default for Screenshots {
@@ -204,7 +203,6 @@ impl Default for Screenshots {
         Self {
             format: ImageFormat::Png,
             jpeg_quality: 90,
-            notify: true,
         }
     }
 }

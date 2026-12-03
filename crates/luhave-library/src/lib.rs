@@ -17,6 +17,8 @@ pub enum LibraryError {
     Sqlite(#[from] rusqlite::Error),
     #[error("database schema version {found} is newer than this build supports ({supported})")]
     SchemaTooNew { found: i64, supported: i64 },
+    #[error("screenshot {0} not found")]
+    ScreenshotNotFound(i64),
     #[error("clip {0} not found")]
     ClipNotFound(i64),
     #[error("invalid input: {0}")]
@@ -49,6 +51,43 @@ impl ClipKind {
             _ => return None,
         })
     }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewScreenshot {
+    pub path: PathBuf,
+    pub game_id: Option<i64>,
+    pub created_at_ms: i64,
+    pub width: u32,
+    pub height: u32,
+    pub size_bytes: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Screenshot {
+    pub id: i64,
+    pub path: PathBuf,
+    pub game_name: Option<String>,
+    pub created_at_ms: i64,
+    pub width: u32,
+    pub height: u32,
+    pub size_bytes: i64,
+}
+
+const SCREENSHOT_SELECT: &str =
+    "SELECT s.id, s.path, g.name, s.created_at, s.width, s.height, s.size_bytes
+     FROM screenshots s LEFT JOIN games g ON g.id = s.game_id";
+
+fn screenshot_from_row(r: &Row) -> rusqlite::Result<Screenshot> {
+    Ok(Screenshot {
+        id: r.get(0)?,
+        path: PathBuf::from(r.get::<_, String>(1)?),
+        game_name: r.get(2)?,
+        created_at_ms: r.get(3)?,
+        width: r.get(4)?,
+        height: r.get(5)?,
+        size_bytes: r.get(6)?,
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -434,6 +473,53 @@ impl Library {
         self.update_one("DELETE FROM clips WHERE id = ?1", params![id], id)
     }
 
+    pub fn add_screenshot(&self, s: &NewScreenshot) -> Result<i64> {
+        self.conn.execute(
+            "INSERT INTO screenshots (path, game_id, created_at, width, height, size_bytes)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                path_str(&s.path)?,
+                s.game_id,
+                s.created_at_ms,
+                s.width,
+                s.height,
+                i64::try_from(s.size_bytes).map_err(|_| LibraryError::Invalid("file too large"))?,
+            ],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    pub fn screenshot(&self, id: i64) -> Result<Option<Screenshot>> {
+        Ok(self
+            .conn
+            .prepare_cached(&format!("{SCREENSHOT_SELECT} WHERE s.id = ?1"))?
+            .query_row([id], screenshot_from_row)
+            .optional()?)
+    }
+
+    /// Newest first, with the total number of screenshots.
+    pub fn list_screenshots(&self, limit: u32, offset: u32) -> Result<(Vec<Screenshot>, u64)> {
+        let total: i64 = self
+            .conn
+            .query_row("SELECT COUNT(*) FROM screenshots", [], |r| r.get(0))?;
+        let mut st = self.conn.prepare_cached(&format!(
+            "{SCREENSHOT_SELECT} ORDER BY s.created_at DESC, s.id DESC LIMIT ?1 OFFSET ?2"
+        ))?;
+        let rows = st.query_map([limit, offset], screenshot_from_row)?;
+        Ok((rows.collect::<rusqlite::Result<_>>()?, total.max(0) as u64))
+    }
+
+    /// Remove the metadata record. Does **not** touch the file on disk.
+    pub fn remove_screenshot(&self, id: i64) -> Result<()> {
+        match self
+            .conn
+            .execute("DELETE FROM screenshots WHERE id = ?1", [id])?
+        {
+            0 => Err(LibraryError::ScreenshotNotFound(id)),
+            _ => Ok(()),
+        }
+    }
+
     /// Total number of clips and their combined size.
     pub fn stats(&self) -> Result<(u64, u64)> {
         Ok(self.conn.query_row(
@@ -697,5 +783,33 @@ mod tests {
             "{:?}",
             t.elapsed()
         );
+    }
+
+    #[test]
+    fn screenshots_add_list_remove() {
+        let lib = Library::open_in_memory().unwrap();
+        let game = lib.upsert_game("Game", "game.exe", 1).unwrap();
+        for n in 0..5 {
+            lib.add_screenshot(&NewScreenshot {
+                path: format!("C:/shots/{n}.png").into(),
+                game_id: (n == 4).then_some(game),
+                created_at_ms: n,
+                width: 1920,
+                height: 1080,
+                size_bytes: 10,
+            })
+            .unwrap();
+        }
+        let (page, total) = lib.list_screenshots(2, 0).unwrap();
+        assert_eq!((page.len(), total), (2, 5));
+        assert_eq!(page[0].path, PathBuf::from("C:/shots/4.png"));
+        assert_eq!(page[0].game_name.as_deref(), Some("Game"));
+        assert_eq!(page[1].game_name, None);
+        assert_eq!(lib.list_screenshots(10, 4).unwrap().0.len(), 1);
+        lib.remove_screenshot(page[0].id).unwrap();
+        assert!(lib.screenshot(page[0].id).unwrap().is_none());
+        assert!(lib.remove_screenshot(page[0].id).is_err());
+        assert_eq!(lib.list_screenshots(10, 0).unwrap().1, 4);
+        assert_eq!(lib.stats().unwrap().0, 0, "screenshots are not clips");
     }
 }

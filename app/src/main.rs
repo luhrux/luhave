@@ -11,6 +11,7 @@ mod profiles;
 mod recording;
 mod recovery;
 mod replay;
+mod screenshots;
 mod state;
 
 use luhave_core::AppPaths;
@@ -112,6 +113,11 @@ fn run() -> Result<(), String> {
             clips::delete_clip,
             clips::reveal_clip,
             clips::trim_clip,
+            screenshots::take_screenshot,
+            screenshots::list_screenshots,
+            screenshots::open_screenshot,
+            screenshots::reveal_screenshot,
+            screenshots::delete_screenshot,
         ])
         .setup(move |app| {
             #[cfg(windows)]

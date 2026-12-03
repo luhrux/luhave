@@ -11,6 +11,7 @@ mod error;
 mod ffi;
 #[cfg(windows)]
 pub mod hw;
+pub mod image;
 mod log;
 pub mod mux;
 pub mod packet;

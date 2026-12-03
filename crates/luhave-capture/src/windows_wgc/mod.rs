@@ -2,10 +2,12 @@
 
 mod convert;
 mod device;
+mod still;
 mod wgc;
 
 pub use convert::Converter;
 pub use device::D3dDevice;
+pub use still::{Image, capture_still};
 pub use wgc::{CaptureOptions, DisplayCapture, Monitor};
 
 /// The GPU texture type frames are delivered as (re-exported so engine code does not

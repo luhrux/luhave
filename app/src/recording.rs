@@ -91,12 +91,16 @@ fn emit_state(app: &AppHandle) {
 
 /// `dir/Recording 2026-12-01 20-15-30.mp4`, with a numeric suffix if that exists.
 pub(crate) fn unique_output(dir: &Path, stem: &str) -> PathBuf {
-    let first = dir.join(format!("{stem}.mp4"));
+    unique_file(dir, stem, "mp4")
+}
+
+pub(crate) fn unique_file(dir: &Path, stem: &str, ext: &str) -> PathBuf {
+    let first = dir.join(format!("{stem}.{ext}"));
     if !first.exists() {
         return first;
     }
     (2..)
-        .map(|n| dir.join(format!("{stem} ({n}).mp4")))
+        .map(|n| dir.join(format!("{stem} ({n}).{ext}")))
         .find(|p| !p.exists())
         .unwrap_or(first)
 }

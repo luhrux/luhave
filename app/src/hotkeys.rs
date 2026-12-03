@@ -11,9 +11,10 @@ pub const HOTKEYS_STATE_EVENT: &str = "hotkeys-state";
 
 /// Actions that do something today. Others are saved but not registered, so a key press
 /// never silently does nothing while the UI claims it is bound.
-const IMPLEMENTED: [&str; 4] = [
+const IMPLEMENTED: [&str; 5] = [
     "save_replay",
     "toggle_recording",
+    "take_screenshot",
     "toggle_mic_mute",
     "open_app",
 ];
@@ -162,6 +163,7 @@ fn dispatch(app: &AppHandle, action: &'static str) {
     match action {
         "save_replay" => crate::replay::save_from_hotkey(app),
         "toggle_recording" => crate::recording::toggle_from_hotkey(app),
+        "take_screenshot" => crate::screenshots::take_from_hotkey(app),
         "toggle_mic_mute" => crate::audio::toggle_mute_from_hotkey(app),
         "open_app" => {
             let handle = app.clone();

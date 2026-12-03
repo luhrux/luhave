@@ -9,15 +9,7 @@ use ffmpeg_sys_next as ff;
 
 use crate::error::{MediaError, Result, check, ff_err};
 use crate::ffi::{CodecContext, Frame, Packet};
-
-struct Sws(*mut ff::SwsContext);
-
-impl Drop for Sws {
-    fn drop(&mut self) {
-        // SAFETY: we own the scaler (null is fine).
-        unsafe { ff::sws_freeContext(self.0) };
-    }
-}
+use crate::image::{Sws, encode_still, write_file};
 
 struct Input(*mut ff::AVFormatContext);
 
@@ -163,46 +155,7 @@ pub fn thumbnail(input: &Path, output: &Path, at_secs: f64, width: u32) -> Resul
         (*small.0).pts = 0;
     }
 
-    // Encode as JPEG.
-    // SAFETY: static lookup.
-    let jenc = unsafe { ff::avcodec_find_encoder(ff::AVCodecID::AV_CODEC_ID_MJPEG) };
-    if jenc.is_null() {
-        return Err(MediaError::Unsupported("JPEG encoder missing".into()));
-    }
-    let ectx =
-        CodecContext::new(jenc).ok_or_else(|| MediaError::Unsupported("out of memory".into()))?;
-    let out_pkt = Packet::new().ok_or_else(|| MediaError::Unsupported("out of memory".into()))?;
-    // SAFETY: fresh encoder context; frame matches its configuration.
-    let bytes = unsafe {
-        (*ectx.0).width = tw;
-        (*ectx.0).height = th;
-        (*ectx.0).pix_fmt = ff::AVPixelFormat::AV_PIX_FMT_YUVJ420P;
-        (*ectx.0).time_base = ff::AVRational { num: 1, den: 25 };
-        (*ectx.0).flags |= ff::AV_CODEC_FLAG_QSCALE as i32;
-        (*ectx.0).global_quality = 4 * ff::FF_QP2LAMBDA; // good quality, small file
-        (*small.0).quality = (*ectx.0).global_quality;
-        check(
-            "opening the JPEG encoder",
-            ff::avcodec_open2(ectx.0, jenc, ptr::null_mut()),
-        )?;
-        check(
-            "encoding the thumbnail",
-            ff::avcodec_send_frame(ectx.0, small.0),
-        )?;
-        check(
-            "encoding the thumbnail",
-            ff::avcodec_receive_packet(ectx.0, out_pkt.0),
-        )?;
-        std::slice::from_raw_parts((*out_pkt.0).data, (*out_pkt.0).size.max(0) as usize).to_vec()
-    };
-    if let Some(dir) = output.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| {
-            MediaError::Unsupported(format!("cannot create {}: {e}", dir.display()))
-        })?;
-    }
-    let tmp = output.with_extension("jpg.tmp");
-    std::fs::write(&tmp, &bytes)
-        .and_then(|()| std::fs::rename(&tmp, output))
-        .map_err(|e| MediaError::Unsupported(format!("cannot write {}: {e}", output.display())))?;
-    Ok(())
+    // Scale 4: good quality, small file.
+    let bytes = encode_still(ff::AVCodecID::AV_CODEC_ID_MJPEG, &small, Some(4))?;
+    write_file(&bytes, output)
 }

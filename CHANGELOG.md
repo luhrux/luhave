@@ -4,7 +4,11 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 ### Added
+- Screenshots: press Alt+F11, or use the button on the Screenshots page. They are saved as PNG or JPEG, named
+  after the running game, and can be viewed and deleted in Luhave.
 - If Luhave cannot start or open its window, it shows what went wrong and where the log files are.
+### Removed
+- The "Show a notification after each screenshot" switch, which never did anything. The shortcut plays a sound.
 
 ## [0.1.3] - 2026-12-02 (early test version)
 ### Fixed

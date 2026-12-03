@@ -144,7 +144,7 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [x] Tests: key mapping for every accepted key; conflict detection; injected keypress fires (opt-in)
 - [ ] Not yet verified inside a real fullscreen game, or with a game running elevated: a non-elevated
       Luhave may not receive hotkeys while an elevated (admin) game has focus (Windows UIPI)
-- [ ] Remaining actions: screenshot (Phase 8), mic mute (audio), pause/resume, overlay
+- [ ] Remaining actions: pause/resume, overlay
 - [ ] Linux: XGrabKey (X11), GlobalShortcuts portal (Wayland)
 
 ## Phase 7 — Game detection
@@ -175,7 +175,9 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [ ] Frame-exact trim start (re-encode only the first GOP); choose audio track in the player
 - [ ] Recent clips on Home; multi-select; filter by game is done
 - [ ] Trash on Linux
-- [ ] Screenshots (PNG/JPEG, quality, library, notifications)
+- [x] Screenshots of the main display: shortcut (Alt+F11) and button, PNG/JPEG with quality, page with large view,
+      show in folder, delete. Verified in the app while instant replay ran (about 40 ms to capture; matches a GDI copy)
+- [ ] Screenshots: inside a real fullscreen game, HDR displays, search/filter, copy to clipboard
 
 ## Phase 9 — UI & customization
 - [x] Themes (dark/light/system), accent, density, sidebar, grid size, reduce motion

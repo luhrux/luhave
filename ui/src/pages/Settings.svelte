@@ -190,10 +190,6 @@
         </div>
       </div>
     {/if}
-    <div class="setting">
-      <div class="label"><span>Show a notification after each screenshot</span></div>
-      <input type="checkbox" class="switch" bind:checked={s.screenshots.notify} onchange={save} />
-    </div>
   </section>
 
   <section class="card">

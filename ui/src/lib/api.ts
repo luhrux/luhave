@@ -363,6 +363,18 @@ export function errorMessage(e: unknown): string {
   return String(e);
 }
 
+export interface Screenshot {
+  id: number;
+  path: string;
+  game_name: string | null;
+  created_at_ms: number;
+  width: number;
+  height: number;
+  size_bytes: number;
+  /** null if the file is gone or unreadable. */
+  thumbnail_path: string | null;
+}
+
 export const api = {
   bootstrap: () => invoke<Bootstrap>("bootstrap"),
   saveSettings: (settings: Settings) => invoke<Settings>("save_settings", { settings }),
@@ -389,6 +401,14 @@ export const api = {
   deleteClip: (id: number) => invoke<void>("delete_clip", { id }),
   revealClip: (id: number) => invoke<void>("reveal_clip", { id }),
   trimClip: (id: number, startMs: number, endMs: number) => invoke<Clip>("trim_clip", { id, startMs, endMs }),
+  /** Saves a picture of the main display; returns its id. */
+  takeScreenshot: () => invoke<number>("take_screenshot"),
+  listScreenshots: (limit: number, offset: number) =>
+    invoke<{ items: Screenshot[]; total: number }>("list_screenshots", { limit, offset }),
+  /** False if the file was moved or deleted. */
+  openScreenshot: (id: number) => invoke<boolean>("open_screenshot", { id }),
+  revealScreenshot: (id: number) => invoke<void>("reveal_screenshot", { id }),
+  deleteScreenshot: (id: number) => invoke<void>("delete_screenshot", { id }),
   encoderStatus: () => invoke<EncoderStatus>("encoder_status"),
   notices: () => invoke<string[]>("notices"),
   dismissNotices: () => invoke<void>("dismiss_notices"),

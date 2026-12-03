@@ -26,7 +26,7 @@ fn find(app: &AppHandle, id: i64) -> Result<Clip, String> {
 }
 
 /// Run blocking work (disk, database) off the async runtime's worker threads.
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f)

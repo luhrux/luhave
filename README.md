@@ -19,7 +19,8 @@ Test versions are on the [releases page](https://github.com/luhrux/luhave/releas
 1. Start Luhave. Instant replay runs right away and keeps running in the tray when you close the window.
 2. Play. Luhave recognizes the game and files your clips under it.
 3. Press **Alt+F10** to save the last 30 seconds, or **Alt+F9** to start and stop a recording.
-4. Watch, trim, rename and find clips on the **Clips** page. The files are normal MP4s in `Videos\Luhave`.
+4. Press **Alt+F11** to take a screenshot. It is saved in `Pictures\Luhave` and shown on the **Screenshots** page.
+5. Watch, trim, rename and find clips on the **Clips** page. The files are normal MP4s in `Videos\Luhave`.
 
 | Want to… | Go to |
 |---|---|
@@ -39,8 +40,8 @@ games. It never touches a game's memory or files.
 | **Windows 10** | Not tested | Not tested | Not tested |
 | **Linux** | Not available yet | Not available yet | Not available yet |
 
-Recording without a supported graphics card is not possible yet. Also missing: screenshots, pausing a
-recording, and recording only the game's sound. Games running as administrator are not tested.
+Recording without a supported graphics card is not possible yet. Also missing: pausing a
+recording and recording only the game's sound. Games running as administrator are not tested.
 
 ## More
 
