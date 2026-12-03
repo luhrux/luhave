@@ -4,6 +4,7 @@
   import { support } from "./lib/support.svelte";
   import { app, type Page } from "./lib/state.svelte";
   import Icon, { type IconName } from "./lib/Icon.svelte";
+  import Setup from "./lib/Setup.svelte";
   import Home from "./pages/Home.svelte";
   import Clips from "./pages/Clips.svelte";
   import Screenshots from "./pages/Screenshots.svelte";
@@ -71,6 +72,8 @@
   </div>
 {:else if !app.settings}
   <div class="center faint">Loading…</div>
+{:else if !app.settings.general.first_run_complete || app.setupOpen}
+  <Setup />
 {:else}
   <div class="shell" class:collapsed>
     <nav class="sidebar">

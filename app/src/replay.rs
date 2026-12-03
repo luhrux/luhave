@@ -142,7 +142,8 @@ fn apply(app: &AppHandle) {
         i.source_missing = false;
     };
 
-    if !settings.replay.enabled {
+    // Nothing is recorded before the first-start setup is finished or skipped.
+    if !settings.replay.enabled || !settings.general.first_run_complete {
         stop(&ctl, None);
         return;
     }

@@ -62,7 +62,7 @@ pub fn waits_for_game(settings: &Settings) -> bool {
 }
 
 #[cfg(windows)]
-pub use win::{choices, resolve, size, spawn_watcher};
+pub use win::{choices, resolve, screen_size, size, spawn_watcher};
 
 #[cfg(windows)]
 mod win {
@@ -168,6 +168,17 @@ mod win {
                 || Monitor::primary().capture_size().map_err(|e| e.to_string()),
                 Ok,
             )
+    }
+
+    /// Size of the chosen screen, or of the main one if a window or game is recorded.
+    pub fn screen_size(app: &AppHandle) -> Result<(u32, u32), String> {
+        let source = app.state::<AppState>().settings().capture.source.clone();
+        match source {
+            CaptureSource::MainDisplay | CaptureSource::Display { .. } => size(app),
+            CaptureSource::Game | CaptureSource::Window { .. } => {
+                Monitor::primary().capture_size().map_err(|e| e.to_string())
+            }
+        }
     }
 
     /// Whether `target` is still the right one. An open window stays, even if another one of the

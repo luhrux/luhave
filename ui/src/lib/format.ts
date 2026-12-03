@@ -46,6 +46,13 @@ export function formatTimecode(secs: number): string {
   return h > 0 ? `${h}:${m.toString().padStart(2, "0")}:${s}` : `${m}:${s}`;
 }
 
+/** Highest video and sound bitrate (kbps); null if the rate control has no limit. */
+export function peakKbps(p: RecordingProfile, audioTracks: number): number | null {
+  const rc = p.video.rate_control;
+  const video = rc.mode === "cbr" ? rc.bitrate_kbps : rc.mode === "vbr" ? rc.max_kbps : rc.mode === "cq" ? (rc.max_kbps ?? null) : null;
+  return video == null ? null : video + p.audio.bitrate_kbps * audioTracks;
+}
+
 export function rcSummary(p: RecordingProfile | undefined): string {
   if (!p) return "—";
   const rc = p.video.rate_control;

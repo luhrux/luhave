@@ -190,7 +190,9 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 
 ## Phase 9 — UI & customization
 - [x] Themes (dark/light/system), accent, density, sidebar, grid size, reduce motion
-- [ ] First-launch wizard (GPU/encoder/audio detection, recommendations)
+- [x] First-start setup: measures the encoder at several sizes, suggests one, asks for source, sound, microphone,
+      replay length and folder. Verified in the app: finish, skip, cancel, run again, restart, processor only
+- [?] The suggestion on slow computers (rule: 3 times real time with a graphics chip, 5 times on the processor)
 - [ ] Panel/layout arrangement
 
 ## Phase 10 — Optimization & testing

@@ -1,7 +1,7 @@
 <script lang="ts">
-  import type { RecordingProfile, Settings } from "../lib/api";
+  import type { Settings } from "../lib/api";
   import { app } from "../lib/state.svelte";
-  import { formatBytes, formatSeconds, rcSummary, videoSummary } from "../lib/format";
+  import { formatBytes, formatSeconds, peakKbps, rcSummary, videoSummary } from "../lib/format";
   import PageHeader from "../lib/PageHeader.svelte";
   import ProfileList from "../lib/ProfileList.svelte";
   import SizeEstimates from "../lib/SizeEstimates.svelte";
@@ -29,16 +29,9 @@
   const replayProfile = $derived(s.profiles.find((p) => p.id === s.replay.profile_id));
   const recordProfile = $derived(s.profiles.find((p) => p.id === s.recording.profile_id));
 
-  /** Worst-case video+audio bitrate (kbps) for the replay buffer memory check. */
-  function peakKbps(p: RecordingProfile): number | null {
-    const rc = p.video.rate_control;
-    const video = rc.mode === "cbr" ? rc.bitrate_kbps : rc.mode === "vbr" ? rc.max_kbps : rc.mode === "cq" ? (rc.max_kbps ?? null) : null;
-    return video == null ? null : video + p.audio.bitrate_kbps * audioTracks;
-  }
-
   const replayBytes = $derived.by(() => {
     if (!replayProfile) return null;
-    const k = peakKbps(replayProfile);
+    const k = peakKbps(replayProfile, audioTracks);
     return k == null ? null : (k * 1000 / 8) * s.replay.duration_secs;
   });
   const capBytes = $derived(s.replay.max_memory_mb * 1024 * 1024);

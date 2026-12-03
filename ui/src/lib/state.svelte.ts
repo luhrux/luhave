@@ -16,6 +16,8 @@ class AppState {
   settings = $state<Settings | null>(null);
   loadError = $state<string | null>(null);
   page = $state<Page>("home");
+  /** The setup was opened again from the settings. */
+  setupOpen = $state(false);
   /** Clip shown in the player on the Clips page (null = grid). */
   openClipId = $state<number | null>(null);
 

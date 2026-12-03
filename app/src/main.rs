@@ -12,6 +12,7 @@ mod recording;
 mod recovery;
 mod replay;
 mod screenshots;
+mod setup;
 mod source;
 mod state;
 
@@ -55,7 +56,13 @@ fn run() -> Result<(), String> {
     luhave_media::install_log_bridge();
     tracing::info!(version = luhave_core::APP_VERSION, data_dir = %paths.data_dir.display(), "starting Luhave");
 
-    let loaded = luhave_settings::load(&paths.settings_file()).map_err(|e| e.to_string())?;
+    // Only a new installation goes through the first-start setup. Its settings are first written
+    // when that is finished, so whoever has a file was using Luhave before.
+    let new_installation = !paths.settings_file().exists();
+    let mut loaded = luhave_settings::load(&paths.settings_file()).map_err(|e| e.to_string())?;
+    if !new_installation {
+        loaded.settings.general.first_run_complete = true;
+    }
     for w in &loaded.warnings {
         tracing::warn!(warning = %w, "settings load");
     }
@@ -106,6 +113,7 @@ fn run() -> Result<(), String> {
             games::running_programs,
             games::pick_game,
             games::library_games,
+            setup::setup_check,
             profiles::check_profile,
             profiles::profile_hints,
             profiles::export_profile,

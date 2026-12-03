@@ -255,6 +255,22 @@ export interface ProfileHints {
   crf: [number, number];
 }
 
+export interface SetupOption {
+  width: number;
+  height: number;
+  fps: number;
+  /** Measured pictures per second; null if the encoder refused. */
+  speed_fps: number | null;
+  recommended: boolean;
+  replay: RecordingProfile;
+  recording: RecordingProfile;
+}
+
+export type SetupCheck =
+  | { state: "waiting" }
+  | { state: "failed"; reason: string }
+  | { state: "ready"; backend: Backend; options: SetupOption[]; slow: boolean };
+
 export type ProfileCheck =
   | { state: "invalid"; issues: ValidationIssue[] }
   | { state: "waiting" }
@@ -398,6 +414,8 @@ export const api = {
   listClips: (query: ClipQuery) => invoke<ClipPage>("list_clips", { query }),
   sizeEstimates: (profile: RecordingProfile, audioTracks: number) =>
     invoke<DurationEstimate[]>("size_estimates", { profile, audioTracks }),
+  /** Measures several sizes; takes some seconds. */
+  setupCheck: () => invoke<SetupCheck>("setup_check"),
   checkProfile: (profile: RecordingProfile) => invoke<ProfileCheck>("check_profile", { profile }),
   profileHints: (video: RecordingProfile["video"]) => invoke<ProfileHints>("profile_hints", { video }),
   /** Both open a native file dialog; null when cancelled. */

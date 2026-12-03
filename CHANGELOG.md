@@ -10,6 +10,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Pause and resume a recording, with the button or Alt+Shift+F9. The paused part is left out of the video.
 - Choose how long a clip is when you save it, with buttons for shorter lengths, or with Alt+Shift+F10 for a short
   clip (15 seconds unless you change it).
+- A setup when Luhave is started for the first time: it tests how fast the computer can record, suggests a picture
+  size, and asks what to record. Nothing is recorded before it is finished or skipped. Settings → General opens it
+  again; if you already use Luhave, nothing changes by itself.
 - Record only the game's sound, without music or voice chat. Needs Windows 10 version 2004 or newer.
 - Choose which speakers or headphones and which microphone to record.
 ### Fixed

@@ -205,6 +205,10 @@
       <div class="label"><span>Start minimized to tray</span></div>
       <input type="checkbox" class="switch" bind:checked={s.general.start_minimized} onchange={save} />
     </div>
+    <div class="setting">
+      <div class="label"><span>Setup</span><span class="hint">Tests how fast this computer can record and suggests settings.</span></div>
+      <button class="btn" onclick={() => (app.setupOpen = true)}>Run setup again</button>
+    </div>
   </section>
 
   <section class="card">
