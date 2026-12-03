@@ -2,11 +2,13 @@
 
 mod convert;
 mod device;
+mod readback;
 mod still;
 mod wgc;
 
-pub use convert::Converter;
+pub use convert::{Converter, placement};
 pub use device::D3dDevice;
+pub use readback::Readback;
 pub use still::{Image, capture_still};
 pub use wgc::{CaptureOptions, DisplayCapture, Monitor};
 

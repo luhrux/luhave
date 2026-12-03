@@ -123,18 +123,30 @@ fn decode_errors(path: &Path) -> String {
     String::from_utf8_lossy(&out.stderr).into_owned()
 }
 
+/// `LUHAVE_TEST_SOFTWARE=1` runs the tests with the processor as the encoder, `LUHAVE_NO_GPU=1`
+/// also captures and converts without the graphics card.
+fn on_processor() -> bool {
+    ["LUHAVE_TEST_SOFTWARE", "LUHAVE_NO_GPU"]
+        .iter()
+        .any(|v| std::env::var_os(v).is_some())
+}
+
 fn hw_profile(id: &str, rc: RateControl) -> (RecordingProfile, Backend) {
     let report = probe_all();
     let mut p = default_profiles()
         .into_iter()
         .find(|p| p.id == id)
         .expect("profile");
-    p.video.encoder = EncoderChoice::Auto;
+    p.video.encoder = if on_processor() {
+        EncoderChoice::Software
+    } else {
+        EncoderChoice::Auto
+    };
     p.video.rate_control = rc;
     let Resolved::Ok { backend, .. } = report.resolve(p.video.codec, p.video.encoder) else {
         panic!("no encoder")
     };
-    assert_ne!(backend, Backend::Software, "needs a hardware encoder");
+    assert_eq!(backend == Backend::Software, on_processor());
     (p, backend)
 }
 
@@ -271,11 +283,13 @@ fn manual_recording() {
         p.frames,
         p.duration
     );
-    assert!(
-        (p.bitrate / 20e6 - 1.0).abs() < 0.25,
-        "bitrate {}",
-        p.bitrate
-    );
+    // Windows' encoder does not fill the bitrate up on a still screen.
+    let range = if on_processor() {
+        0.0..25e6
+    } else {
+        15e6..25e6
+    };
+    assert!(range.contains(&p.bitrate), "bitrate {}", p.bitrate);
     assert_eq!(errors, "", "decodes cleanly");
 }
 
@@ -565,7 +579,7 @@ fn record(profile: RecordingProfile, backend: Backend, name: &str, secs: u64) ->
 /// What a profile says is what the file contains.
 #[test]
 fn profile_settings_reach_the_file() {
-    if !enabled() {
+    if !enabled() || on_processor() {
         return;
     }
     let _g = serial();
@@ -638,6 +652,47 @@ fn profile_settings_reach_the_file() {
         sizes.push(a.bitrate);
     }
     assert!(sizes[0] > sizes[1] * 1.5, "QP has an effect: {sizes:?}");
+}
+
+/// The same for encoding on the processor, with the settings it has.
+#[test]
+fn processor_settings_reach_the_file() {
+    if !enabled() {
+        return;
+    }
+    let _g = serial();
+    let mut rates = Vec::new();
+    for quality in [15, 45] {
+        let mut p = default_profiles().remove(0);
+        p.video.rate_control = RateControl::Cq {
+            quality,
+            max_kbps: None,
+        };
+        p.video.resolution = Resolution::Fixed {
+            width: 1280,
+            height: 1024,
+        };
+        p.video.fps = 30;
+        p.video.keyframe_interval_ms = 500;
+        let f = record(p, Backend::Software, "luhave-test-processor.mp4", 3);
+        let (a, (profile, _, reorder, types)) = (probe(&f), video_details(&f));
+        let errors = decode_errors(&f);
+        cleanup(&[&f]);
+        assert_eq!(
+            (a.codec.as_str(), a.width, a.height, a.rate.as_str()),
+            ("h264", 1280, 1024, "30/1")
+        );
+        assert_eq!((profile.as_str(), reorder), ("High", 0));
+        let gaps: Vec<usize> = types.split('K').skip(1).map(|g| g.len() + 1).collect();
+        assert!(gaps.len() > 3 && gaps[..gaps.len() - 1].iter().all(|g| *g == 15));
+        assert_eq!(errors, "");
+        rates.push(a.bitrate);
+    }
+    println!("CQ 15 and 45: {rates:?}");
+    assert!(
+        rates[0] > rates[1] * 1.5,
+        "quality has an effect: {rates:?}"
+    );
 }
 
 /// A recording with its own encoder starts right away next to a running replay, even if

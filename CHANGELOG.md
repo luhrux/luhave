@@ -14,6 +14,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   failing. The B-frames setting, which was ignored, is now applied. Not yet confirmed on an AMD computer.
 - In recordings, the sound could be a few hundredths of a second early when B-frames were used.
 ### Added
+- Recording and instant replay without a graphics card encoder: "Automatic" then uses the processor (H.264). It
+  also works on computers with no graphics chip at all. Tested here by switching the graphics card off in Luhave,
+  not yet confirmed on such a computer.
 - Screenshots: press Alt+F11, or use the button on the Screenshots page. They are saved as PNG or JPEG, named
   after the running game, and can be viewed and deleted in Luhave.
 - If Luhave cannot start or open its window, it shows what went wrong and where the log files are.

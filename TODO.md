@@ -9,7 +9,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested · `[?]`
 3. Verify hotkeys and capture inside real fullscreen games (incl. ones running as administrator).
 4. Precise A/V sync test with a known visual + audio event in the captured content.
 5. Pause/resume.
-6. Linux (capture, audio, encoders, hotkeys, packages), then AMD/Intel tests and the software encoder fallback.
+6. Linux (capture, audio, encoders, hotkeys, packages), then AMD/Intel tests.
    None of these was started in the game detection milestone.
 
 Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-capture -p luhave-engine`
@@ -42,7 +42,7 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [x] `luhave-media`: ffmpeg-sys-next 9.1 bindings build + link; runtime LGPL/no-x264 check (3 tests)
 - [x] Windows cargo runner puts FFmpeg DLLs on PATH for tests / `cargo run` / `tauri dev`
 - [ ] Linux: `scripts/fetch-ffmpeg.sh` (linux64 lgpl-shared → same `sdk` folder) + runner setting LD_LIBRARY_PATH
-- [x] Software H.264 is Windows' own encoder (`h264_mf`, CBR only); OpenH264 removed
+- [x] Software H.264 is Windows' own encoder (`h264_mf`: CBR, VBR and CQ; it ignores QP values, so no CQP); OpenH264 removed
 - [x] Encoder probe: real 1080p encode per codec × backend × rc mode; preset/tune/profile/multipass
       lists from AVOptions; unrecognised options = failure; FFmpeg's own error text in reasons;
       runs on a background thread at startup (~1.8 s), `encoders-ready` event, `encoder_status` command
@@ -69,7 +69,10 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [?] Laptops with two graphics chips: frames copied between them. Never run on one
 - [x] Sound and picture keep their offset in recordings with B-frames (`sound_keeps_its_place`); a recording cut off
       by killing the app is still repaired
-- [ ] Software fallback recording (`h264_mf` / SVT-AV1) needs a GPU→CPU readback path
+- [x] Recording and replay on the processor (`h264_mf`), with the graphics card only converting
+      (`LUHAVE_TEST_SOFTWARE=1`) or not used at all (`LUHAVE_NO_GPU=1`: WARP capture, conversion with swscale)
+- [?] The same on a real computer without a graphics chip, and next to a real game
+- [x] AV1 on the processor: refused with a reason (1.1 to 1.4 times real time at 1080p60 on 12 threads)
 - [x] Constant-frame-rate pacer (repeat unchanged frames by reference, skip ticks if behind; all counted)
 - [x] Fragmented MP4 writer on its own thread, bounded queue
 - [x] Manual recording in the app: start/stop commands + `recording-state` event, Recording page

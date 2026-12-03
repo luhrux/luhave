@@ -6,6 +6,8 @@
 //! answered by the encoder probe (Phase 3), which opens real encoder sessions.
 
 pub mod audio;
+#[cfg(windows)]
+pub mod cpu_convert;
 pub mod encoders;
 mod error;
 mod ffi;
@@ -31,6 +33,10 @@ use ffmpeg_sys_next as ff;
 pub use encoders::Backend;
 pub use log::install_log_bridge;
 pub use probe::{EncoderProbe, ProbeReport, ProbeStatus, Resolved, probe_all};
+
+/// Set to behave like a computer without a graphics chip (for testing). The capture crate reads it
+/// too.
+pub const NO_GPU_ENV: &str = "LUHAVE_NO_GPU";
 
 /// Version and license of the FFmpeg libraries loaded at runtime.
 #[derive(Debug, Clone, PartialEq, Eq)]

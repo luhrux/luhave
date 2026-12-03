@@ -2,7 +2,8 @@
 //!
 //! Windows: Windows Graphics Capture (WGC) delivers frames as GPU textures; a D3D11 video
 //! processor scales and converts them to NV12 directly into the encoder's input surfaces,
-//! so frames never leave the GPU.
+//! so frames never leave the GPU. Without a usable graphics card, pictures are read back instead and
+//! converted on the processor.
 //!
 //! Linux (PipeWire portal / X11) is planned and not implemented yet.
 

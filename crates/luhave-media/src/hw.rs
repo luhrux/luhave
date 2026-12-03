@@ -1,10 +1,13 @@
-//! Hardware video encoding from D3D11 GPU surfaces (Windows).
+//! Video encoding from D3D11 GPU surfaces, or from system memory (Windows).
 //!
-//! [`D3d11Frames`] is an FFmpeg pool of NV12 texture-array slices on the capture device.
+//! [`FramePool`] is an FFmpeg pool of NV12 texture-array slices on the capture device.
 //! The capture side renders into a slice ([`HwFrame::texture`]/[`HwFrame::slice`]) and the
-//! frame goes to [`HwVideoEncoder`] without ever touching system memory, with two exceptions
-//! that copy each frame: Quick Sync (FFmpeg's encoder does not take D3D11 surfaces) and an encoder
-//! on another graphics card than the one the screen is captured on.
+//! frame goes to [`VideoEncoder`] without ever touching system memory. Exceptions that copy
+//! each frame: Quick Sync (FFmpeg's encoder does not take D3D11 surfaces), an encoder on another
+//! graphics card than the one the screen is captured on, and encoding on the processor.
+//!
+//! Without a usable graphics card, the pool holds frames in system memory from the start
+//! ([`FramePool::in_memory`]).
 
 use std::os::raw::c_void;
 use std::ptr;
@@ -16,7 +19,7 @@ use ffmpeg_sys_next as ff;
 use crate::encoders::{Backend, ffmpeg_encoder_name};
 use crate::error::{MediaError, Result, check, ff_err};
 use crate::ffi::{CodecContext, Frame, Packet};
-use crate::setup::{NO_SOFTWARE, configure, open};
+use crate::setup::{configure, open};
 use crate::timing::{DecodeTimes, reorder_delay};
 
 /// `D3D11_BIND_RENDER_TARGET`: the GPU video processor writes into pool surfaces.
@@ -35,9 +38,12 @@ unsafe fn com_release(p: *mut c_void) {
     }
 }
 
-/// Pool of GPU encoder input surfaces on a given D3D11 device.
-pub struct D3d11Frames {
+/// Pool of encoder input frames: surfaces on a given D3D11 device, or system memory.
+pub struct FramePool {
+    /// Null if the frames are in system memory.
     frames: *mut ff::AVBufferRef,
+    /// Null if the frames are on the GPU.
+    memory: *mut ff::AVBufferPool,
     /// PCI vendor of the graphics card the surfaces are on.
     vendor: u32,
     width: u32,
@@ -49,11 +55,11 @@ pub struct D3d11Frames {
 
 // SAFETY: AVBufferRef-based frame pools are thread-safe (FFmpeg's buffer pool locks
 // internally); the context is never mutated after initialisation.
-unsafe impl Send for D3d11Frames {}
+unsafe impl Send for FramePool {}
 // SAFETY: see above.
-unsafe impl Sync for D3d11Frames {}
+unsafe impl Sync for FramePool {}
 
-impl D3d11Frames {
+impl FramePool {
     /// Create a pool of NV12 surfaces; at most `max_in_flight` frame references may exist
     /// at once (each surface costs ~3 MB at 1080p). `vendor` is the PCI vendor id of the device.
     ///
@@ -144,12 +150,48 @@ impl D3d11Frames {
         }
         Ok(Self {
             frames,
+            memory: ptr::null_mut(),
             vendor,
             width,
             height,
             in_use: Arc::default(),
             max_in_flight: max_in_flight.max(2) as usize,
         })
+    }
+
+    /// A pool of NV12 frames in system memory; at most `max_in_flight` may be in use at once.
+    pub fn in_memory(width: u32, height: u32, max_in_flight: u32) -> Result<Self> {
+        crate::log::install_log_bridge();
+        let ok = |v: u32| v.is_multiple_of(2) && (2..=32_768).contains(&v);
+        if !ok(width) || !ok(height) {
+            return Err(MediaError::Unsupported(format!(
+                "invalid encoder size {width}x{height}"
+            )));
+        }
+        let bytes = Self::stride(width) * height as usize * 3 / 2 + 64;
+        // SAFETY: plain constructor; no allocator selects the default one.
+        let memory = unsafe { ff::av_buffer_pool_init(bytes, None) };
+        if memory.is_null() {
+            return Err(MediaError::Unsupported("out of memory".into()));
+        }
+        Ok(Self {
+            frames: ptr::null_mut(),
+            memory,
+            vendor: 0,
+            width,
+            height,
+            in_use: Arc::default(),
+            max_in_flight: max_in_flight.max(2) as usize,
+        })
+    }
+
+    /// Bytes per row of a frame in system memory.
+    fn stride(width: u32) -> usize {
+        (width as usize).next_multiple_of(64)
+    }
+
+    fn is_in_memory(&self) -> bool {
+        !self.memory.is_null()
     }
 
     pub fn size(&self) -> (u32, u32) {
@@ -165,6 +207,27 @@ impl D3d11Frames {
             ));
         }
         let frame = Frame::new().ok_or_else(|| MediaError::Unsupported("out of memory".into()))?;
+        if self.is_in_memory() {
+            let stride = Self::stride(self.width);
+            // SAFETY: the pool's buffers hold both planes (see `in_memory`); the frame takes
+            // ownership of the buffer reference.
+            unsafe {
+                let buf = ff::av_buffer_pool_get(self.memory);
+                if buf.is_null() {
+                    return Err(MediaError::Unsupported("out of memory".into()));
+                }
+                let f = frame.0;
+                (*f).buf[0] = buf;
+                (*f).format = ff::AVPixelFormat::AV_PIX_FMT_NV12 as i32;
+                (*f).width = self.width as i32;
+                (*f).height = self.height as i32;
+                (*f).data[0] = (*buf).data;
+                (*f).data[1] = (*buf).data.add(stride * self.height as usize);
+                (*f).linesize[0] = stride as i32;
+                (*f).linesize[1] = stride as i32;
+            }
+            return Ok(HwFrame::counted(frame, &self.in_use));
+        }
         // SAFETY: valid frames context and fresh frame.
         check("taking a GPU surface", unsafe {
             ff::av_hwframe_get_buffer(self.frames, frame.0, 0)
@@ -173,14 +236,18 @@ impl D3d11Frames {
     }
 }
 
-impl Drop for D3d11Frames {
+impl Drop for FramePool {
     fn drop(&mut self) {
-        // SAFETY: we own one reference.
-        unsafe { ff::av_buffer_unref(&mut self.frames) };
+        // SAFETY: we own one reference to each (null is fine). Buffers in use stay valid.
+        unsafe {
+            ff::av_buffer_unref(&mut self.frames);
+            ff::av_buffer_pool_uninit(&mut self.memory);
+        }
     }
 }
 
-/// One GPU surface (a D3D11 texture, or a slice of a texture array) holding an NV12 picture.
+/// One NV12 picture: a GPU surface (a D3D11 texture, or a slice of a texture array) or a frame
+/// in system memory.
 pub struct HwFrame(Frame, Arc<AtomicUsize>);
 
 // SAFETY: the frame only holds refcounted buffers; it is used by one thread at a time.
@@ -196,6 +263,26 @@ impl HwFrame {
     fn counted(frame: Frame, in_use: &Arc<AtomicUsize>) -> Self {
         in_use.fetch_add(1, Ordering::AcqRel);
         Self(frame, in_use.clone())
+    }
+
+    fn is_in_memory(&self) -> bool {
+        // SAFETY: valid frame.
+        unsafe { (*self.0.0).format == ff::AVPixelFormat::AV_PIX_FMT_NV12 as i32 }
+    }
+
+    /// The writable planes and their bytes per row, if this is a frame of `size` in system memory.
+    pub(crate) fn memory_planes(&self, size: (u32, u32)) -> Option<([*mut u8; 2], [i32; 2])> {
+        let f = self.0.0;
+        // SAFETY: valid frame.
+        unsafe {
+            let same = ((*f).width as u32, (*f).height as u32) == size;
+            (self.is_in_memory() && same).then(|| {
+                (
+                    [(*f).data[0], (*f).data[1]],
+                    [(*f).linesize[0], (*f).linesize[1]],
+                )
+            })
+        }
     }
 
     /// Copy the picture into a new NV12 frame in system memory. Waits for the GPU to finish
@@ -241,7 +328,7 @@ impl HwFrame {
 pub use crate::packet::{EncodedPacket, StreamParams};
 pub use crate::setup::VideoEncoderSettings;
 
-pub struct HwVideoEncoder {
+pub struct VideoEncoder {
     pub(crate) ctx: CodecContext,
     name: &'static str,
     fps: u32,
@@ -261,10 +348,11 @@ fn vendor_of(backend: Backend) -> Option<u32> {
     }
 }
 
-/// Whether the encoder needs its frames in system memory: Quick Sync always, the others if the
-/// screen is captured on another maker's graphics card (laptops with two of them).
+/// Whether the encoder needs its frames in system memory: the processor and Quick Sync always, the
+/// others if the screen is captured on another maker's graphics card (laptops with two of them).
 fn needs_copy(backend: Backend, capture_vendor: u32) -> bool {
-    backend == Backend::Qsv || vendor_of(backend).is_some_and(|v| v != capture_vendor)
+    matches!(backend, Backend::Qsv | Backend::Software)
+        || vendor_of(backend).is_some_and(|v| v != capture_vendor)
 }
 
 /// `LUHAVE_COPY_FRAMES=1` makes every encoder behave like Quick Sync (frames copied to system
@@ -274,19 +362,16 @@ fn like_quick_sync() -> bool {
 }
 
 // SAFETY: the codec context is used by one thread at a time (moved, not shared).
-unsafe impl Send for HwVideoEncoder {}
+unsafe impl Send for VideoEncoder {}
 
-impl HwVideoEncoder {
-    /// Open a hardware encoder fed from `frames`. Every requested setting is applied or
+impl VideoEncoder {
+    /// Open an encoder fed from `frames`. Every requested setting is applied or
     /// the call fails; nothing is silently dropped.
-    pub fn new(s: &VideoEncoderSettings, frames: &D3d11Frames) -> Result<Self> {
-        if !s.backend.is_hardware() {
-            return Err(MediaError::Unsupported(NO_SOFTWARE.into()));
-        }
+    pub fn new(s: &VideoEncoderSettings, frames: &FramePool) -> Result<Self> {
         if s.backend == Backend::Vaapi {
             return Err(MediaError::Unsupported("VA-API is Linux-only".into()));
         }
-        if like_quick_sync() || needs_copy(s.backend, frames.vendor) {
+        if frames.is_in_memory() || like_quick_sync() || needs_copy(s.backend, frames.vendor) {
             return Self::open(s, frames, true);
         }
         if s.backend == Backend::Amf {
@@ -301,7 +386,7 @@ impl HwVideoEncoder {
     }
 
     /// Encode a few empty GPU surfaces and throw the result away.
-    fn try_out(mut self, frames: &D3d11Frames) -> Result<()> {
+    fn try_out(mut self, frames: &FramePool) -> Result<()> {
         const FRAMES: usize = 8;
         let mut out = Vec::new();
         for pts in 0..FRAMES {
@@ -318,7 +403,7 @@ impl HwVideoEncoder {
         }
     }
 
-    fn open(s: &VideoEncoderSettings, frames: &D3d11Frames, copy_frames: bool) -> Result<Self> {
+    fn open(s: &VideoEncoderSettings, frames: &FramePool, copy_frames: bool) -> Result<Self> {
         let name = ffmpeg_encoder_name(s.codec, s.backend)
             .map_err(|e| MediaError::Unsupported(e.into()))?;
         let cname = std::ffi::CString::new(name)
@@ -397,7 +482,7 @@ impl HwVideoEncoder {
         out: &mut Vec<EncodedPacket>,
     ) -> Result<()> {
         let copy = match &frame {
-            Some(f) if self.copy_frames => Some(f.to_system_memory()?),
+            Some(f) if self.copy_frames && !f.is_in_memory() => Some(f.to_system_memory()?),
             _ => None,
         };
         let fptr = match copy.as_ref().or(frame.as_ref().map(|f| &f.0)) {
@@ -465,5 +550,6 @@ mod tests {
         assert!(needs_copy(Backend::Nvenc, amd));
         assert!(needs_copy(Backend::Amf, intel));
         assert!(needs_copy(Backend::Qsv, intel));
+        assert!(needs_copy(Backend::Software, nvidia));
     }
 }

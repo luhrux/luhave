@@ -1,17 +1,18 @@
-//! An encoder lane: GPU conversion into its own surface pool, constant-frame-rate pacing,
-//! one hardware encoder, and any number of packet sinks.
+//! An encoder lane: conversion into its own frame pool (on the GPU if possible),
+//! constant-frame-rate pacing, one encoder, and any number of packet sinks.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use luhave_capture::windows_wgc::{Texture, texture_size};
+use luhave_capture::windows_wgc::{Readback, Texture, placement, texture_size};
 use luhave_capture::{Converter, D3dDevice};
 use luhave_core::clock::Clock;
 use luhave_media::Backend;
+use luhave_media::cpu_convert::{CpuConverter, Placement};
 use luhave_media::hw::{
-    D3d11Frames, EncodedPacket, HwFrame, HwVideoEncoder, StreamParams, VideoEncoderSettings,
+    EncodedPacket, FramePool, HwFrame, StreamParams, VideoEncoder, VideoEncoderSettings,
 };
 use luhave_settings::{Resolution, VideoSettings};
 
@@ -19,7 +20,7 @@ use crate::packet::{StreamKey, TimedPacket};
 use crate::sinks::{SharedSink, lock_sink};
 use crate::{EngineError, Result};
 
-/// GPU surfaces a lane may hold at once (latest + repeated + in-flight), on top of the frames
+/// Frames a lane may hold at once (latest + repeated + in-flight), on top of the frames
 /// the encoder keeps for lookahead and B-frames.
 const MAX_IN_FLIGHT: u32 = 16;
 
@@ -116,6 +117,60 @@ impl Sinks {
     }
 }
 
+/// Scales a captured picture to the output size and converts its colours.
+enum Convert {
+    Gpu(Converter),
+    Processor {
+        converter: CpuConverter,
+        /// Reused for every picture.
+        copy: Option<Readback>,
+    },
+}
+
+impl Convert {
+    fn new(device: &D3dDevice, input: (u32, u32), output: (u32, u32), fps: u32) -> Result<Self> {
+        if device.has_video() {
+            return Ok(Self::Gpu(Converter::new(device, input, output, fps)?));
+        }
+        let (x, y, width, height) = placement(input, output);
+        let place = Placement {
+            x,
+            y,
+            width,
+            height,
+        };
+        Ok(Self::Processor {
+            converter: CpuConverter::new(input, output, place)?,
+            copy: None,
+        })
+    }
+
+    fn input_size(&self) -> (u32, u32) {
+        match self {
+            Self::Gpu(c) => c.input_size(),
+            Self::Processor { converter, .. } => converter.input_size(),
+        }
+    }
+
+    fn convert(&mut self, device: &D3dDevice, tex: &Texture, out: &HwFrame) -> Result<()> {
+        match self {
+            // SAFETY: out is a live render-target surface on the same device (lanes on a device
+            // with video functions use GPU frames), and outlives the call.
+            Self::Gpu(c) => Ok(unsafe { c.convert(tex, out.texture(), out.slice()) }?),
+            Self::Processor { converter, copy } => {
+                let copy = match copy {
+                    Some(c) => {
+                        c.update(device, tex)?;
+                        c
+                    }
+                    None => copy.insert(Readback::start(device, tex)?),
+                };
+                Ok(copy.read(device, |px, stride| converter.convert(px, stride, out))??)
+            }
+        }
+    }
+}
+
 pub(crate) struct Lane {
     pub config: LaneConfig,
     pub out_size: (u32, u32),
@@ -125,8 +180,8 @@ pub(crate) struct Lane {
     pub stats: LaneStats,
     clock: Clock,
     device: D3dDevice,
-    frames: D3d11Frames,
-    converter: Mutex<Option<Converter>>,
+    frames: FramePool,
+    converter: Mutex<Option<Convert>>,
     latest: Mutex<Option<HwFrame>>,
     sinks: Mutex<Sinks>,
     stop: AtomicBool,
@@ -152,17 +207,21 @@ impl Lane {
         let held = u32::from(v.advanced.lookahead_frames.unwrap_or(0))
             + u32::from(v.advanced.b_frames.unwrap_or(0));
         let max_in_flight = MAX_IN_FLIGHT + held;
-        // SAFETY: owned device reference; the device is multithread-protected.
-        let frames = unsafe {
-            D3d11Frames::new(
-                device.new_raw_device_ref(),
-                device.vendor_id(),
-                out_size.0,
-                out_size.1,
-                max_in_flight,
-            )
+        let frames = if device.has_video() {
+            // SAFETY: owned device reference; the device is multithread-protected.
+            unsafe {
+                FramePool::new(
+                    device.new_raw_device_ref(),
+                    device.vendor_id(),
+                    out_size.0,
+                    out_size.1,
+                    max_in_flight,
+                )
+            }
+        } else {
+            FramePool::in_memory(out_size.0, out_size.1, max_in_flight)
         }?;
-        let encoder = HwVideoEncoder::new(
+        let encoder = VideoEncoder::new(
             &VideoEncoderSettings {
                 codec: v.codec,
                 backend: config.backend,
@@ -174,7 +233,7 @@ impl Lane {
             &frames,
         )?;
         let stream = Arc::new(encoder.stream_params()?);
-        let converter = Converter::new(device, display, out_size, fps)?;
+        let converter = Convert::new(device, display, out_size, fps)?;
         let lane = Arc::new(Lane {
             encoder_name: encoder.name(),
             config,
@@ -220,8 +279,8 @@ impl Lane {
         };
         let mut conv = lock(&self.converter);
         let input = texture_size(tex);
-        if conv.as_ref().map(Converter::input_size) != Some(input) {
-            *conv = match Converter::new(&self.device, input, self.out_size, self.fps) {
+        if conv.as_ref().map(Convert::input_size) != Some(input) {
+            *conv = match Convert::new(&self.device, input, self.out_size, self.fps) {
                 Ok(c) => Some(c),
                 Err(e) => {
                     self.stats.convert_errors.fetch_add(1, Ordering::Relaxed);
@@ -231,11 +290,9 @@ impl Lane {
             };
         }
         let Some(c) = conv.as_mut() else { return };
-        // SAFETY: hw.texture() is a live render-target surface on the same device; hw keeps
-        // it alive for the call.
-        if let Err(e) = unsafe { c.convert(tex, hw.texture(), hw.slice()) } {
+        if let Err(e) = c.convert(&self.device, tex, &hw) {
             if self.stats.convert_errors.fetch_add(1, Ordering::Relaxed) == 0 {
-                tracing::error!(error = %e, "GPU conversion failed");
+                tracing::error!(error = %e, "converting a picture failed");
             }
             return;
         }
@@ -269,7 +326,7 @@ impl Lane {
         result
     }
 
-    fn pace(&self, mut encoder: HwVideoEncoder) -> Result<()> {
+    fn pace(&self, mut encoder: VideoEncoder) -> Result<()> {
         let interval = Duration::from_secs_f64(1.0 / f64::from(self.fps));
         let start = Instant::now();
         let mut tick: u64 = 0;

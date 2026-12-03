@@ -52,6 +52,18 @@ pub(crate) fn fit_rect(input: (u32, u32), output: (u32, u32)) -> RECT {
     }
 }
 
+/// Where a picture of size `input` goes within `output`, as (x, y, width, height), all even. Same as
+/// what [`Converter`] does, for converting on the processor.
+pub fn placement(input: (u32, u32), output: (u32, u32)) -> (u32, u32, u32, u32) {
+    let r = fit_rect(input, output);
+    (
+        r.left as u32,
+        r.top as u32,
+        (r.right - r.left) as u32,
+        (r.bottom - r.top) as u32,
+    )
+}
+
 impl Converter {
     pub fn new(
         device: &D3dDevice,

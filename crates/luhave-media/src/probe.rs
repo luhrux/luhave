@@ -213,6 +213,16 @@ pub fn probe_one(codec: VideoCodec, backend: Backend) -> EncoderProbe {
             );
         }
     };
+    if backend.is_hardware() && std::env::var_os(crate::NO_GPU_ENV).is_some() {
+        return empty_probe(
+            codec,
+            backend,
+            Some(name),
+            ProbeStatus::Unavailable {
+                reason: format!("{} is set", crate::NO_GPU_ENV),
+            },
+        );
+    }
     if backend == Backend::Vaapi {
         let reason = if cfg!(target_os = "linux") {
             "VA-API probing needs GPU frame contexts and is implemented with Linux capture (Phase 3)."
@@ -568,26 +578,17 @@ mod tests {
         let cbr = p.rate_controls.iter().find(|r| r.mode == "cbr").unwrap();
         assert!(cbr.supported, "{cbr:?}");
         let vbr = p.rate_controls.iter().find(|r| r.mode == "vbr").unwrap();
-        assert!(!vbr.supported && vbr.reason.is_some(), "no VBR: {vbr:?}");
+        assert!(vbr.supported, "the default profiles need VBR: {vbr:?}");
+        let cqp = p.rate_controls.iter().find(|r| r.mode == "cqp").unwrap();
+        assert!(!cqp.supported && cqp.reason.is_some(), "{cqp:?}");
     }
 
     #[test]
-    fn software_av1_works() {
-        let p = probe_one(VideoCodec::Av1, Backend::Software);
-        assert_eq!(p.status, ProbeStatus::Available, "{p:?}");
-        assert!(
-            p.rate_controls
-                .iter()
-                .any(|r| r.mode == "crf" && r.supported),
-            "{:?}",
-            p.rate_controls
-        );
-    }
-
-    #[test]
-    fn software_hevc_is_explained() {
-        let p = probe_one(VideoCodec::Hevc, Backend::Software);
-        assert!(matches!(p.status, ProbeStatus::NotCompiled { .. }));
+    fn other_software_codecs_are_explained() {
+        for codec in [VideoCodec::Hevc, VideoCodec::Av1] {
+            let p = probe_one(codec, Backend::Software);
+            assert!(matches!(p.status, ProbeStatus::NotCompiled { .. }));
+        }
     }
 
     #[test]

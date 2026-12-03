@@ -40,8 +40,11 @@ games. It never touches a game's memory or files.
 | **Windows 10** | Not tested | Not tested | Not tested |
 | **Linux** | Not available yet | Not available yet | Not available yet |
 
-Recording without a supported graphics card is not possible yet. Also missing: pausing a
-recording and recording only the game's sound. Games running as administrator are not tested.
+Without a supported graphics card, Luhave encodes on the processor. That takes power away from the game; if it
+stutters, choose 720p or 30 FPS in the profile. This is tested only with the graphics card switched off in
+Luhave, not on a computer without one.
+
+Missing: pausing a recording and recording only the game's sound. Games running as administrator are not tested.
 
 ## More
 

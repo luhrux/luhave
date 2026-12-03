@@ -133,8 +133,8 @@ Why not the alternatives:
   probe and the recorder both call it, so a verified mode means exactly those parameters.
 - `probe_all()` opens each codec × backend at 1080p60, encodes one frame per rate-control
   mode and requires output. Leftover (unrecognised) options count as failure. Unsupported
-  modes carry a reason: either an encoder-family limitation (for example "SVT-AV1's VBR cannot
-  limit peak bitrate") or FFmpeg's own first logged error (for example "DLL amfrt64.dll failed to
+  modes carry a reason: either an encoder-family limitation (for example that Windows' encoder
+  has no constant quantizer) or FFmpeg's own first logged error (for example "DLL amfrt64.dll failed to
   open"). It runs on an `encoder-probe` thread at startup and takes about 1.8 s on the dev machine.
 - `ProbeReport::resolve(codec, choice)`: `Auto` takes the first available backend in
   NVENC > AMF > QSV > VA-API > software. An explicit choice is used only if available,
@@ -186,6 +186,18 @@ luhave-muxer thread
   are known. Without it FFmpeg moves all streams to the same start, which shifts the sound if there are B-frames.
   A crash before the first fragment (one keyframe interval) leaves nothing to repair, as before.
 - `LUHAVE_COPY_FRAMES=1` makes any encoder take the Quick Sync path (copied frames, rebuilt decode times).
+
+### 2.2.2a-2 Recording on the processor (implemented, Windows)
+
+- **Encoder:** Windows' own H.264 encoder through FFmpeg (`h264_mf`), High profile. It is last in the automatic
+  order, so it is used only if no graphics card encoder works. CQ is mapped onto its 0 to 100 quality scale. It
+  ignores quantizer values, so CQP is refused. With extreme detail in motion it exceeds its bitrate limits.
+- **With a graphics card:** the card converts, and each finished NV12 picture is copied to system memory.
+- **Without one:** D3D11 is tried with video functions, then without, then as WARP (emulated by Windows). On the
+  last two, `Readback` fetches the captured picture and `CpuConverter` (swscale, BT.709) writes it into a frame pool
+  in system memory, with the same size, placement and limit on frames in use as the GPU path.
+- A processor that cannot keep up skips ticks, as every encoder does. The profile check measures its speed.
+- `LUHAVE_NO_GPU=1` uses WARP and hides the hardware encoders, to test this on any computer.
 
 ### 2.2.2b Engine structure (implemented, replaces the single-recorder design)
 

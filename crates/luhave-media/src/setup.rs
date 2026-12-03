@@ -40,6 +40,20 @@ pub fn advanced_options(
     let no = |what: &str| Err(format!("{} does not offer {what}", backend.display_name()));
     let flag = |b: bool| if b { "1" } else { "0" }.to_string();
 
+    if backend == Backend::Software {
+        // Windows' encoder takes none of these through FFmpeg.
+        for (what, set) in [
+            ("presets", a.preset.is_some()),
+            ("tunings", a.tune.is_some()),
+            ("a choice of profile", a.profile.is_some()),
+            ("multipass", a.multipass.is_some()),
+            ("B-frames", a.b_frames.is_some_and(|b| b > 0)),
+        ] {
+            if set {
+                return no(what);
+            }
+        }
+    }
     if backend == Backend::Amf
         && let Some(b) = a.b_frames
     {
@@ -183,6 +197,10 @@ pub(crate) unsafe fn configure(
         (*c).bit_rate = rc.bit_rate;
         (*c).rc_max_rate = rc.max_rate;
         (*c).rc_buffer_size = rc.buffer_size;
+        if s.backend == Backend::Software {
+            // Otherwise FFmpeg asks Windows' encoder for the Baseline profile.
+            (*c).profile = ff::AV_PROFILE_H264_HIGH;
+        }
         if let Some(q) = rc.global_quality {
             (*c).global_quality = q;
         }
@@ -222,9 +240,6 @@ pub(crate) unsafe fn open(
         )))
     }
 }
-
-pub(crate) const NO_SOFTWARE: &str =
-    "Recording with a software encoder is not implemented yet. Choose a hardware encoder.";
 
 /// What an encoder reported after being opened with a profile's settings.
 #[derive(Debug, Clone, Serialize)]
@@ -288,9 +303,6 @@ fn test_encode(
     time_limit: Duration,
     fill: impl Fn(&mut [u8], usize, i64),
 ) -> Result<TestEncode> {
-    if !s.backend.is_hardware() {
-        return Err(MediaError::Unsupported(NO_SOFTWARE.into()));
-    }
     let unsupported = |m: String| MediaError::Unsupported(m);
     let oom = || MediaError::Unsupported("out of memory".into());
     let name = ffmpeg_encoder_name(s.codec, s.backend).map_err(|e| unsupported(e.into()))?;

@@ -54,10 +54,9 @@
   };
 
   const probeFor = (codec: VideoCodec, b: Backend) => report?.encoders.find((e) => e.codec === codec && e.backend === b);
-  const works = (codec: VideoCodec, b: Backend) => b !== "software" && probeFor(codec, b)?.status.state === "available";
+  const works = (codec: VideoCodec, b: Backend) => probeFor(codec, b)?.status.state === "available";
   const codecWorks = (c: VideoCodec) => AUTO_ORDER.some((b) => works(c, b));
   function whyNot(codec: VideoCodec, b: Backend): string {
-    if (b === "software") return "recording with it is not supported yet";
     const st = probeFor(codec, b)?.status;
     return st && "reason" in st ? st.reason : "not available";
   }
@@ -67,6 +66,8 @@
     v.encoder !== "auto" ? (works(v.codec, v.encoder) ? v.encoder : null) : (AUTO_ORDER.find((b) => works(v.codec, b)) ?? null),
   );
   const probe = $derived(backend ? probeFor(v.codec, backend) : undefined);
+  /** Constant quality cannot be combined with a bitrate cap on these. */
+  const noCap = $derived(backend === "software" || backend === "qsv");
   const badModes = $derived(probe?.rate_controls.filter((m) => !m.supported && m.mode !== "crf") ?? []);
 
   let customSize = $state(false);
@@ -110,6 +111,7 @@
     if (adv.lookahead_frames != null && !p.advanced.lookahead) (gone.push("lookahead"), (adv.lookahead_frames = null));
     if (adv.spatial_aq != null && !p.advanced.spatial_aq) (gone.push("spatial AQ"), (adv.spatial_aq = null));
     if (adv.temporal_aq != null && !p.advanced.temporal_aq) (gone.push("temporal AQ"), (adv.temporal_aq = null));
+    if (adv.b_frames && p.backend === "software") (gone.push("B-frames"), (adv.b_frames = null));
     cleared = gone.length ? `Set back to automatic, because ${BACKEND_NAMES[p.backend]} ${CODEC_NAMES[p.codec]} does not offer: ${gone.join(", ")}.` : null;
   }
 
@@ -153,7 +155,7 @@
       cbr: () => ({ mode: "cbr", bitrate_kbps: target }),
       vbr: () => ({ mode: "vbr", target_kbps: target, max_kbps: Math.round(target * 1.5) }),
       cqp: () => ({ mode: "cqp", qp: clamp(editor.hints?.cqp) }),
-      cq: () => ({ mode: "cq", quality: clamp(editor.hints?.cq), max_kbps: defaultCap() }),
+      cq: () => ({ mode: "cq", quality: clamp(editor.hints?.cq), max_kbps: noCap ? undefined : defaultCap() }),
       crf: () => ({ mode: "crf", crf: clamp(editor.hints?.crf) }),
     };
     change(() => (v.rate_control = next[mode]()));
@@ -238,8 +240,9 @@
       <span>Encoder</span>
       <span class="hint">
         {#if !report}Testing the encoders on this computer…
+        {:else if backend === "software"}Encodes on the processor{v.encoder === "auto" ? ", because no graphics card encoder was found" : ""}. This takes power away from the game. If clips or the game stutter, choose 720p or 30 FPS. Very busy scenes can exceed the bitrate.
         {:else if backend}Uses {BACKEND_NAMES[backend]}{v.encoder === "auto" ? ", the best one found on this computer" : ""}.
-        {:else if v.encoder === "auto"}<span class="danger">No working {CODEC_NAMES[v.codec]} hardware encoder was found.</span>
+        {:else if v.encoder === "auto"}<span class="danger">No working {CODEC_NAMES[v.codec]} encoder was found.</span>
         {:else}<span class="danger">{BACKEND_NAMES[v.encoder]}: {whyNot(v.codec, v.encoder)}</span>{/if}
       </span>
     </div>
@@ -248,7 +251,7 @@
       {#each AUTO_ORDER as b (b)}
         {@const ok = works(v.codec, b)}
         <option value={b} disabled={!ok && v.encoder !== b} title={ok ? "" : whyNot(v.codec, b)}>
-          {BACKEND_NAMES[b]}{ok ? "" : b === "software" ? " (not supported yet)" : " (not available)"}
+          {BACKEND_NAMES[b]}{ok ? "" : " (not available)"}
         </option>
       {/each}
     </select>
@@ -257,7 +260,7 @@
   <div class="setting">
     <div class="label">
       <span>Resolution</span>
-      <span class="hint">{v.resolution.kind === "native" && editor.hints ? `The display's own size, currently ${editor.hints.width}×${editor.hints.height}.` : "The screen is scaled to this size on the GPU."}</span>
+      <span class="hint">{v.resolution.kind === "native" && editor.hints ? `The display's own size, currently ${editor.hints.width}×${editor.hints.height}.` : "The screen is scaled to this size."}</span>
     </div>
     <div class="segmented">
       <button class:active={sizeId === "native"} onclick={() => setSize("native")}>Display</button>
@@ -346,6 +349,7 @@
       <div class="label"><span>Quality (CQ)</span><span class="hint">Lower is better quality and larger files.</span></div>
       <NumberField label="Quality" min={editor.hints?.cq[0] ?? 1} max={editor.hints?.cq[1] ?? 51} slider={{ min: editor.hints?.cq[0] ?? 1, max: editor.hints?.cq[1] ?? 51 }} value={rc.quality} onchange={(n) => change(() => (rc.quality = n))} />
     </div>
+    {#if !noCap || rc.max_kbps != null}
     <div class="setting">
       <div class="label"><span>Limit the bitrate</span><span class="hint">Keeps very busy scenes from producing huge files. Without a limit, files carry the codec's highest level, which some devices refuse to play.</span></div>
       <div class="row">
@@ -355,6 +359,7 @@
         <input type="checkbox" class="switch" aria-label="Limit the bitrate" checked={rc.max_kbps != null} onchange={(e) => { const on = e.currentTarget.checked; change(() => (rc.max_kbps = on ? defaultCap() : undefined)); }} />
       </div>
     </div>
+    {/if}
   {:else}
     <div class="setting">
       <div class="label"><span>CRF</span><span class="hint">Lower is better quality and larger files.</span></div>
@@ -421,7 +426,9 @@
         </div>
       </div>
     {/snippet}
+    {#if backend !== "software" || adv.b_frames != null}
     {@render count("B-frames", "Frames predicted from both sides: better quality per bit. 0 turns them off.", "b_frames", 16, 2)}
+    {/if}
     {#if probe?.advanced.lookahead}
       {@render count("Lookahead", "Frames examined ahead of time to plan the bitrate. 0 turns it off. Uses more video memory.", "lookahead_frames", 250, 16)}
     {/if}
@@ -456,7 +463,10 @@
         {BACKEND_NAMES[check.backend]} {CODEC_NAMES[v.codec]} accepted these settings at {check.width}×{check.height} and encoded a test at {check.result.speed_fps} FPS.
       </p>
       {#if tooSlow}
-        <p class="hint warn-text">That is slower than {v.fps} FPS, so recordings would drop frames. Try a faster preset, a smaller resolution or a lower frame rate.</p>
+        <p class="hint warn-text">That is slower than {v.fps} FPS, so recordings would drop frames. Try {check.backend === "software" ? "" : "a faster preset, "}a smaller resolution or a lower frame rate.</p>
+      {/if}
+      {#if !tooSlow && check.backend === "software" && check.result.speed_fps < v.fps * 2}
+        <p class="hint warn-text">That leaves little room for a game running at the same time. Try 720p or 30 FPS.</p>
       {/if}
       {#each check.result.warnings as w (w)}<p class="hint warn-text">The encoder reported: {w}</p>{/each}
     {:else if check.state === "failed"}

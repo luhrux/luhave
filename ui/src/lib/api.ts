@@ -285,7 +285,7 @@ export const BACKEND_NAMES: Record<Backend, string> = {
   amf: "AMD AMF",
   qsv: "Intel Quick Sync",
   vaapi: "VA-API",
-  software: "Software (CPU)",
+  software: "Processor (CPU)",
 };
 
 export const CODEC_NAMES: Record<VideoCodec, string> = { h264: "H.264", hevc: "HEVC", av1: "AV1" };

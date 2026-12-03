@@ -33,7 +33,7 @@ impl Backend {
             Self::Amf => "AMD AMF",
             Self::Qsv => "Intel Quick Sync",
             Self::Vaapi => "VA-API",
-            Self::Software => "Software (CPU)",
+            Self::Software => "Processor (CPU)",
         }
     }
 
@@ -75,10 +75,14 @@ pub fn ffmpeg_encoder_name(
         (Av1, Vaapi) => "av1_vaapi",
         // Part of Windows, so Luhave ships no H.264 encoder itself (see ARCHITECTURE.md 2.10).
         (H264, Software) => "h264_mf",
-        (Av1, Software) => "libsvtav1",
+        // SVT-AV1 is in the bundled FFmpeg, but at 1080p60 it needs nearly a whole 12-thread
+        // processor (measured), so it could not keep up next to a game.
+        (Av1, Software) => {
+            return Err("Encoding AV1 on the processor is too slow for recording. Use H.264.");
+        }
         (Hevc, Software) => {
             return Err(
-                "No software HEVC encoder is bundled: the common one (x265) is GPL-licensed, which is incompatible with Luhave's license. Use a hardware encoder or H.264/AV1.",
+                "No software HEVC encoder is bundled: the common one (x265) is GPL-licensed, which is incompatible with Luhave's license. Use H.264.",
             );
         }
     })
@@ -292,38 +296,49 @@ pub fn rate_control_params(
         }
         (Backend::Vaapi, RateControl::Crf { .. }) => return unsupported("CRF (use CQ instead)"),
 
-        // ---- Software ---------------------------------------------------------------
-        (Backend::Software, rc) => match (codec, rc) {
-            (VideoCodec::H264, RateControl::Cbr { bitrate_kbps }) => {
-                p.bit_rate = kbps(bitrate_kbps);
-                p.options.push(("rate_control", "cbr".into()));
-            }
-            (VideoCodec::H264, _) => {
-                return Err("The Windows software encoder is only used with CBR".into());
-            }
-            (VideoCodec::Av1, RateControl::Crf { crf }) => p.options.push(("crf", crf.to_string())),
-            (VideoCodec::Av1, RateControl::Vbr { .. }) => {
-                // SVT-AV1's VBR cannot cap peaks ("Max Bitrate only supported with CRF mode").
-                // Dropping the user's maximum silently is not acceptable, so VBR is unavailable.
-                return Err("SVT-AV1's VBR cannot limit peak bitrate; use CBR or CRF".into());
-            }
-            (VideoCodec::Av1, RateControl::Cbr { bitrate_kbps }) => {
-                // SVT-AV1 supports CBR only with the low-delay prediction structure.
-                p.bit_rate = kbps(bitrate_kbps);
-                p.max_rate = p.bit_rate;
-                p.options.push(("svtav1-params", "pred-struct=1".into()));
-            }
-            (VideoCodec::Av1, RateControl::Cqp { qp }) => p.options.push(("qp", qp.to_string())),
-            (VideoCodec::Av1, RateControl::Cq { .. }) => {
-                return Err("SVT-AV1 uses CRF instead of CQ".into());
-            }
-            (VideoCodec::Hevc, _) => {
-                return Err(ffmpeg_encoder_name(codec, backend)
-                    .err()
-                    .unwrap_or("")
-                    .into());
-            }
-        },
+        // ---- Processor (Windows' own H.264 encoder) --------------------------------------
+        (Backend::Software, _) if codec != VideoCodec::H264 => {
+            return Err(ffmpeg_encoder_name(codec, backend)
+                .err()
+                .unwrap_or("")
+                .into());
+        }
+        (Backend::Software, RateControl::Cbr { bitrate_kbps }) => {
+            p.bit_rate = kbps(bitrate_kbps);
+            p.options.push(("rate_control", "cbr".into()));
+        }
+        (
+            Backend::Software,
+            RateControl::Vbr {
+                target_kbps,
+                max_kbps,
+                ..
+            },
+        ) => {
+            p.bit_rate = kbps(target_kbps);
+            p.max_rate = kbps(max_kbps);
+            p.options.push(("rate_control", "pc_vbr".into()));
+        }
+        (
+            Backend::Software,
+            RateControl::Cq {
+                quality,
+                max_kbps: None,
+            },
+        ) => {
+            // Windows' scale runs from 0 (worst) to 100 (best).
+            let q = 100 - u32::from(quality) * 100 / 51;
+            p.options.push(("rate_control", "quality".into()));
+            p.options.push(("quality", q.max(1).to_string()));
+        }
+        (Backend::Software, RateControl::Cq { .. }) => {
+            return unsupported("a bitrate cap together with constant quality");
+        }
+        // It accepts a quantizer but ignores it (measured).
+        (Backend::Software, RateControl::Cqp { .. }) => {
+            return unsupported("a constant quantizer (use CQ instead)");
+        }
+        (Backend::Software, RateControl::Crf { .. }) => return unsupported("CRF (use CQ instead)"),
     }
     Ok(p)
 }
