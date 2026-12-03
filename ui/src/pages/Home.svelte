@@ -59,7 +59,7 @@
     <div class="row between">
       <h2>Capture</h2>
       {#if recording.state?.active}
-        <span class="badge"><span class="dot rec"></span>Recording</span>
+        <span class="badge"><span class="dot rec"></span>{recording.state.paused ? "Recording paused" : "Recording"}</span>
       {:else}
         <span class="badge"><span class="dot"></span>Idle</span>
       {/if}

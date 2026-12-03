@@ -50,6 +50,7 @@ pub struct RecordingSummary {
     pub width: u32,
     pub height: u32,
     pub fps: u32,
+    /// Without pauses.
     pub duration_secs: f64,
     /// Whether the recording shared the replay buffer's encoder (no extra encoding work).
     pub shared_encoder: bool,
@@ -111,9 +112,19 @@ struct ReplayState {
 struct RecordingState {
     att: Attachment,
     output: PathBuf,
-    started: Instant,
-    stats_at_start: StatsSnapshot,
+    /// Counted before the last pause.
+    stats: StatsSnapshot,
+    /// Counters when it was started or resumed. `None` while paused.
+    stats_from: Option<StatsSnapshot>,
     shared: bool,
+}
+
+impl RecordingState {
+    fn counted(&self) -> StatsSnapshot {
+        let now = self.att.lane.stats.snapshot();
+        self.stats_from
+            .map_or(self.stats, |from| self.stats.plus(now.since(from)))
+    }
 }
 
 /// A captured display or window and the lanes it feeds.
@@ -420,12 +431,13 @@ impl Engine {
 
     /// Detach from producers, finish the sink, release lane/capture/audio if unused.
     fn detach(&self, inner: &mut Inner, att: Attachment) -> Result<crate::sinks::SinkEnd> {
+        // If nobody else needs the lane, this also writes what the encoder still holds.
+        let release = Self::release_lane(inner, &att.lane);
         att.lane.detach(att.lane_sink);
         if let (Some(p), Some(id)) = (&inner.audio, att.audio_sink) {
             p.detach(id);
         }
         let end = lock_sink(&att.sink).finish();
-        let release = Self::release_lane(inner, &att.lane);
         if inner.audio.as_ref().is_some_and(AudioPipeline::is_unused) {
             inner.audio = None;
         }
@@ -567,7 +579,7 @@ impl Engine {
                 let (mut first_us, mut last_us, mut frames) = (None, 0i64, 0u64);
                 for p in &snapshot {
                     let Some(i) = streams.iter().position(|(k, _)| *k == p.key) else { continue };
-                    if mux.write(i, &p.pkt, p.origin_us)? && p.key == StreamKey::Video {
+                    if mux.write(i, &p.pkt, p.origin_us, 0)? && p.key == StreamKey::Video {
                         frames += 1;
                         first_us.get_or_insert(p.t_us);
                         last_us = last_us.max(p.t_us);
@@ -643,10 +655,10 @@ impl Engine {
         };
         tracing::info!(output = %spec.output.display(), encoder = lane.encoder_name, shared = shared_lane, audio_tracks = att.streams.len() - 1, "recording started");
         inner.recording = Some(RecordingState {
-            stats_at_start: lane.stats.snapshot(),
+            stats: StatsSnapshot::default(),
+            stats_from: Some(lane.stats.snapshot()),
             att,
             output: spec.output,
-            started: Instant::now(),
             shared: shared_lane,
         });
         Ok(())
@@ -656,16 +668,40 @@ impl Engine {
         lock(&self.inner).recording.is_some()
     }
 
+    /// Leave out what happens from now on, or go on with the same file.
+    pub fn set_recording_paused(&self, paused: bool) -> Result<()> {
+        let mut inner = lock(&self.inner);
+        let rec = inner
+            .recording
+            .as_mut()
+            .ok_or_else(|| EngineError::Invalid("nothing is recording".into()))?;
+        if paused == rec.stats_from.is_none() {
+            return Ok(());
+        }
+        let now = self.clock.micros(Instant::now());
+        lock_sink(&rec.att.sink).set_paused(paused, now);
+        let lane = &rec.att.lane;
+        // The file is cut at keyframes.
+        lane.request_keyframe();
+        if paused {
+            rec.stats = rec.counted();
+            rec.stats_from = None;
+        } else {
+            rec.stats_from = Some(lane.stats.snapshot());
+        }
+        tracing::info!(paused, "recording");
+        Ok(())
+    }
+
     pub fn stop_recording(&self) -> Result<RecordingSummary> {
         let mut inner = lock(&self.inner);
         let rec = inner
             .recording
             .take()
             .ok_or_else(|| EngineError::Invalid("nothing is recording".into()))?;
-        let duration = rec.started.elapsed();
         let lane = rec.att.lane.clone();
         let audio_tracks = (rec.att.streams.len() - 1) as u32;
-        let stats = lane.stats.snapshot().since(rec.stats_at_start);
+        let stats = rec.counted();
         let end = self.detach(&mut inner, rec.att)?;
         let summary = RecordingSummary {
             output: rec.output,
@@ -673,7 +709,7 @@ impl Engine {
             width: lane.out_size.0,
             height: lane.out_size.1,
             fps: lane.fps,
-            duration_secs: duration.as_secs_f64(),
+            duration_secs: end.video_frames as f64 / f64::from(lane.fps),
             shared_encoder: rec.shared,
             audio_tracks,
             captured_frames: stats.captured,

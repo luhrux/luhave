@@ -91,6 +91,7 @@ fn run() -> Result<(), String> {
             recording::recording_state,
             recording::start_recording,
             recording::stop_recording,
+            recording::pause_recording,
             commands::bootstrap,
             commands::save_settings,
             commands::storage_info,

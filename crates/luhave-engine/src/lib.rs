@@ -27,6 +27,8 @@ mod lane;
 #[cfg(windows)]
 mod packet;
 #[cfg(windows)]
+mod pause;
+#[cfg(windows)]
 mod sinks;
 
 #[cfg(windows)]

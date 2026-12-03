@@ -7,7 +7,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Choose what to record: the main screen, another screen, one window, or the window of the game that is running.
   If it is not there, Luhave says so and waits instead of recording something else. If a recorded window is closed
   for good, the recording is finished and saved.
+- Pause and resume a recording, with the button or Alt+Shift+F9. The paused part is left out of the video.
 ### Fixed
+- With NVIDIA graphics, the last half second before saving a replay or stopping a recording was missing.
 - After a window or screen changed its size, the old picture could stay until something moved.
 
 ## [0.1.4] - 2026-12-03 (early test version)

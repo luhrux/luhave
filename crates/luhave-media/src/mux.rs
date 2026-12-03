@@ -140,7 +140,13 @@ impl Mp4Muxer {
 
     /// Write a packet of stream `stream` whose timestamp 0 is at engine time `origin_us`.
     /// Returns `false` if the packet was skipped because it lies before the file start.
-    pub fn write(&mut self, stream: usize, pkt: &EncodedPacket, origin_us: i64) -> Result<bool> {
+    pub fn write(
+        &mut self,
+        stream: usize,
+        pkt: &EncodedPacket,
+        origin_us: i64,
+        cut: i64,
+    ) -> Result<bool> {
         let Some(s) = self.streams.get_mut(stream) else {
             return Err(MediaError::Unsupported(format!(
                 "stream {stream} does not exist"
@@ -153,6 +159,8 @@ impl Mp4Muxer {
         let offset = *s.offset.get_or_insert_with(|| unsafe {
             ff::av_rescale_q(origin_us - start_us, MICROS, s.codec_tb)
         });
+        // `cut` is time left out before this packet.
+        let offset = offset - cut;
         let new_pts = pkt.pts() + offset;
         if new_pts < 0 {
             return Ok(false);
@@ -308,13 +316,14 @@ mod tests {
                 let (video_origin, audio_origin) = (1_000_000, 1_015_000);
                 let mut audio = 0;
                 for n in 0..180 {
-                    mux.write(0, &packet(n, n - delay, 1, n % 60 == 0), video_origin)
+                    mux.write(0, &packet(n, n - delay, 1, n % 60 == 0), video_origin, 0)
                         .unwrap();
                     while audio * 1024 * 60 < n * 48_000 {
                         mux.write(
                             1,
                             &packet(audio * 1024, audio * 1024, 1024, true),
                             audio_origin,
+                            0,
                         )
                         .unwrap();
                         audio += 1;

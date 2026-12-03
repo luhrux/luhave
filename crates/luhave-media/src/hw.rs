@@ -390,9 +390,9 @@ impl VideoEncoder {
         const FRAMES: usize = 8;
         let mut out = Vec::new();
         for pts in 0..FRAMES {
-            self.encode(Some(frames.get()?), pts as i64, &mut out)?;
+            self.encode(Some(frames.get()?), pts as i64, false, &mut out)?;
         }
-        self.encode(None, 0, &mut out)?;
+        self.encode(None, 0, false, &mut out)?;
         if out.len() == FRAMES {
             Ok(())
         } else {
@@ -479,6 +479,7 @@ impl VideoEncoder {
         &mut self,
         frame: Option<HwFrame>,
         pts: i64,
+        keyframe: bool,
         out: &mut Vec<EncodedPacket>,
     ) -> Result<()> {
         let copy = match &frame {
@@ -488,7 +489,19 @@ impl VideoEncoder {
         let fptr = match copy.as_ref().or(frame.as_ref().map(|f| &f.0)) {
             Some(f) => {
                 // SAFETY: we own this frame reference.
-                unsafe { (*f.0).pts = pts };
+                unsafe {
+                    (*f.0).pts = pts;
+                    (*f.0).pict_type = if keyframe {
+                        ff::AVPictureType::AV_PICTURE_TYPE_I
+                    } else {
+                        ff::AVPictureType::AV_PICTURE_TYPE_NONE
+                    };
+                    // Quick Sync asks for this flag as well.
+                    (*f.0).flags &= !(ff::AV_FRAME_FLAG_KEY);
+                    if keyframe {
+                        (*f.0).flags |= ff::AV_FRAME_FLAG_KEY;
+                    }
+                }
                 f.0 as *const ff::AVFrame
             }
             None => ptr::null(),

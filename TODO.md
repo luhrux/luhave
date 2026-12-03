@@ -8,8 +8,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested · `[?]`
    Before publishing: see the release blockers in Phase 11.
 3. Verify hotkeys and capture inside real fullscreen games (incl. ones running as administrator).
 4. Precise A/V sync test with a known visual + audio event in the captured content.
-5. Pause/resume.
-6. Linux (capture, audio, encoders, hotkeys, packages), then AMD/Intel tests.
+5. Linux (capture, audio, encoders, hotkeys, packages), then AMD/Intel tests.
    None of these was started in the game detection milestone.
 
 Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-capture -p luhave-engine`
@@ -85,7 +84,7 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
       at startup each is repaired by stream copy (stops at the first truncated packet, output
       has faststart), registered as "… (recovered)", and a notice is shown. Verified: hard kill
       after 5 s → 229 frames recovered, 0 decode errors, journal cleared; clean stop leaves no entry
-- [ ] Pause/resume
+- [x] Pause/resume: cut at requested keyframes, sound moved by whole frames (`pause.rs`; `pauses_are_left_out`)
 - [ ] Linux: portal + PipeWire capture; X11 capture; VAAPI/NVENC
 
 ## Phase 4 — Instant replay
@@ -153,7 +152,7 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [x] Tests: key mapping for every accepted key; conflict detection; injected keypress fires (opt-in)
 - [ ] Not yet verified inside a real fullscreen game, or with a game running elevated: a non-elevated
       Luhave may not receive hotkeys while an elevated (admin) game has focus (Windows UIPI)
-- [ ] Remaining actions: pause/resume, overlay
+- [ ] Remaining action: overlay
 - [ ] Linux: XGrabKey (X11), GlobalShortcuts portal (Wayland)
 
 ## Phase 7 — Game detection

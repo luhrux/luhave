@@ -22,11 +22,13 @@
       disabled={recording.busy || (!st?.active && (probing || !enc.ok))}
       onclick={() => recording.toggle()}
     >
-      <span class="led" class:on={st?.active}></span>
-      {#if recording.busy}{st?.active ? "Finishing…" : "Starting…"}{:else if st?.active}Stop recording{:else}Start recording{/if}
+      <span class="led" class:on={st?.active && !st.paused}></span>
+      {#if recording.busy && !st?.active}Starting…{:else if st?.active}Stop recording{:else}Start recording{/if}
     </button>
     {#if st?.active}
+      <button class="btn rec-btn" disabled={recording.busy} onclick={() => recording.togglePause()}>{st.paused ? "Resume" : "Pause"}</button>
       <span class="timer mono">{formatDuration(recording.elapsedMs)}</span>
+      {#if st.paused}<span class="warn">Paused</span>{/if}
       <span class="faint">{st.profile_name} · {st.encoder}</span>
     {:else if probing}
       <span class="faint">Testing encoders…</span>

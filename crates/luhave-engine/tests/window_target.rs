@@ -10,8 +10,8 @@ use std::time::Duration;
 
 use luhave_capture::windows_wgc::Window;
 use luhave_engine::{Engine, RecordingSpec, ReplaySpec, Target};
-use luhave_media::{Resolved, probe_all};
-use luhave_settings::{EncoderChoice, Resolution, default_profiles};
+use luhave_media::{Backend, Resolved, probe_all};
+use luhave_settings::{EncoderChoice, RecordingProfile, Resolution, default_profiles};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::CreateSolidBrush;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -153,11 +153,23 @@ const RED: [u8; 3] = [220, 20, 20];
 const BLUE: [u8; 3] = [20, 20, 220];
 const BLACK: [u8; 3] = [0, 0, 0];
 
-#[test]
-fn records_a_window_and_goes_on_with_another() {
-    if std::env::var_os("LUHAVE_CAPTURE_TESTS").is_none() {
-        return;
-    }
+/// Packet times (s) of a stream.
+fn times(path: &Path, stream: &str) -> Vec<f64> {
+    let out = Command::new(tool("ffprobe.exe"))
+        .args(["-v", "error", "-select_streams", stream, "-show_entries"])
+        .args(["packet=pts_time", "-of", "csv=p=0"])
+        .arg(path)
+        .output()
+        .unwrap();
+    let mut t: Vec<f64> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| l.trim().trim_end_matches(',').parse().ok())
+        .collect();
+    t.sort_by(f64::total_cmp);
+    t
+}
+
+fn profile() -> (RecordingProfile, Backend) {
     let software = ["LUHAVE_TEST_SOFTWARE", "LUHAVE_NO_GPU"]
         .iter()
         .any(|v| std::env::var_os(v).is_some());
@@ -171,6 +183,93 @@ fn records_a_window_and_goes_on_with_another() {
     else {
         panic!("no encoder")
     };
+    (profile, backend)
+}
+
+/// What happens during a pause is not in the file, and the file plays on without a gap.
+#[test]
+fn pauses_are_left_out() {
+    if std::env::var_os("LUHAVE_CAPTURE_TESTS").is_none() {
+        return;
+    }
+    let (mut profile, backend) = profile();
+    // Going on must not have to wait for the next regular keyframe.
+    profile.video.keyframe_interval_ms = 60_000;
+    for b_frames in [None, Some(2)] {
+        if b_frames.is_some() && backend != Backend::Nvenc {
+            continue;
+        }
+        profile.video.advanced.b_frames = b_frames;
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("paused.mp4");
+        let red = Coloured::open("LuhavePauseRed", 0x14_14_dc, 640, 400);
+        let engine = Engine::new();
+        assert!(engine.set_recording_paused(true).is_err());
+        engine
+            .start_recording(RecordingSpec {
+                target: red.target(),
+                output: out.clone(),
+                profile: profile.clone(),
+                backend,
+            })
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(1500));
+        engine.set_recording_paused(true).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        // Blue is only there during the pause.
+        let blue = Coloured::open("LuhavePauseBlue", 0xdc_14_14, 640, 400);
+        engine.retarget(red.target(), blue.target()).unwrap();
+        std::thread::sleep(Duration::from_millis(1500));
+        engine.retarget(blue.target(), red.target()).unwrap();
+        std::thread::sleep(Duration::from_millis(500));
+        engine.set_recording_paused(false).unwrap();
+        std::thread::sleep(Duration::from_millis(1500));
+        let s = engine.stop_recording().unwrap();
+        red.close();
+        blue.close();
+
+        let (video, audio) = (times(&out, "v"), times(&out, "a:0"));
+        println!(
+            "{} pictures, {} sound packets, {s:?}",
+            video.len(),
+            audio.len()
+        );
+        assert_eq!(video.len() as u64, s.encoded_frames);
+        // 3 s without the pause of 2.6 s.
+        assert!((2.9..3.2).contains(&s.duration_secs), "{}", s.duration_secs);
+        for w in video.windows(2) {
+            assert!(
+                (w[1] - w[0] - 1.0 / 60.0).abs() < 0.001,
+                "{w:?}, {b_frames:?}"
+            );
+        }
+        for w in audio.windows(2) {
+            assert!((w[1] - w[0] - 1024.0 / 48e3).abs() < 0.001, "{w:?}");
+        }
+        let end = |t: &[f64]| *t.last().unwrap();
+        assert!((end(&video) - end(&audio)).abs() < 0.4);
+        let mut t = 0.1;
+        while t < end(&video) {
+            let got = pixel(&out, t, 320, 200);
+            assert!(close_to(got, RED), "{t}: {got:?}");
+            t += 0.2;
+        }
+        let errors = Command::new(tool("ffmpeg.exe"))
+            .args(["-v", "error", "-i"])
+            .arg(&out)
+            .args(["-f", "null", "-"])
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&errors.stderr), "");
+    }
+}
+
+#[test]
+fn records_a_window_and_goes_on_with_another() {
+    if std::env::var_os("LUHAVE_CAPTURE_TESTS").is_none() {
+        return;
+    }
+    let (profile, backend) = profile();
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("window.mp4");
 

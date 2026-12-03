@@ -27,7 +27,9 @@ pub struct LastRecording {
 #[derive(Clone, Serialize, Default)]
 pub struct RecordingState {
     active: bool,
-    started_at_ms: Option<i64>,
+    paused: bool,
+    /// Recorded so far, without pauses.
+    recorded_ms: u64,
     output: Option<PathBuf>,
     encoder: Option<String>,
     profile_name: Option<String>,
@@ -46,6 +48,20 @@ struct Active {
     started: std::time::Instant,
     game: Option<crate::games::ClipGame>,
     source: luhave_settings::CaptureSource,
+    /// Recorded before the last pause.
+    recorded: std::time::Duration,
+    /// Since when it has been recording again. `None` while paused.
+    running_since: Option<std::time::Instant>,
+}
+
+#[cfg(windows)]
+impl Active {
+    fn recorded(&self) -> std::time::Duration {
+        self.recorded
+            + self
+                .running_since
+                .map_or_else(Default::default, |t| t.elapsed())
+    }
 }
 
 #[derive(Default)]
@@ -74,7 +90,8 @@ impl RecordingSlot {
         #[cfg(windows)]
         if let Some(a) = &inner.active {
             s.active = true;
-            s.started_at_ms = Some(a.started_at_ms);
+            s.paused = a.running_since.is_none();
+            s.recorded_ms = a.recorded().as_millis() as u64;
             s.output = Some(a.output.clone());
             s.encoder = Some(a.encoder.clone());
             s.profile_name = Some(a.profile_name.clone());
@@ -185,6 +202,49 @@ pub fn stop_because(app: &AppHandle, reason: &str) {
     emit_state(app);
 }
 
+/// Pause the recording, or go on with it.
+#[tauri::command]
+pub async fn pause_recording(app: AppHandle, paused: bool) -> Result<RecordingState, String> {
+    let worker = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || set_paused(&worker, Some(paused)))
+        .await
+        .map_err(|e| format!("internal error: {e}"))?;
+    emit_state(&app);
+    result.map(|()| app.state::<RecordingSlot>().state())
+}
+
+pub fn toggle_pause_from_hotkey(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = set_paused(&app, None);
+        crate::hotkeys::feedback(&app, result.is_ok());
+        emit_state(&app);
+    });
+}
+
+#[cfg(not(windows))]
+fn set_paused(_app: &AppHandle, _paused: Option<bool>) -> Result<(), String> {
+    Err("Nothing is recording.".into())
+}
+
+/// `None` = the other way round.
+#[cfg(windows)]
+fn set_paused(app: &AppHandle, paused: Option<bool>) -> Result<(), String> {
+    let slot = app.state::<RecordingSlot>();
+    let mut inner = slot.lock();
+    let a = inner.active.as_mut().ok_or("Nothing is recording.")?;
+    let paused = paused.unwrap_or(a.running_since.is_some());
+    if paused == a.running_since.is_none() {
+        return Ok(());
+    }
+    app.state::<luhave_engine::Engine>()
+        .set_recording_paused(paused)
+        .map_err(|e| format!("Could not pause the recording: {e}"))?;
+    a.recorded = a.recorded();
+    a.running_since = (!paused).then(std::time::Instant::now);
+    Ok(())
+}
+
 /// Stop and finalise any active recording (used on application exit).
 pub fn stop_on_exit(app: &AppHandle) {
     #[cfg(windows)]
@@ -280,6 +340,8 @@ fn start_blocking(app: &AppHandle) -> Result<(), String> {
         started: std::time::Instant::now(),
         game,
         source,
+        recorded: Default::default(),
+        running_since: Some(std::time::Instant::now()),
     });
     Ok(())
 }

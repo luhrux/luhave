@@ -357,7 +357,9 @@ export interface RecordingSummary {
 
 export interface RecordingState {
   active: boolean;
-  started_at_ms: number | null;
+  paused: boolean;
+  /** Recorded so far, without pauses. */
+  recorded_ms: number;
   output: string | null;
   encoder: string | null;
   profile_name: string | null;
@@ -431,4 +433,5 @@ export const api = {
   recordingState: () => invoke<RecordingState>("recording_state"),
   startRecording: () => invoke<RecordingState>("start_recording"),
   stopRecording: () => invoke<RecordingState>("stop_recording"),
+  pauseRecording: (paused: boolean) => invoke<RecordingState>("pause_recording", { paused }),
 };

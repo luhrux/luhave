@@ -208,8 +208,15 @@ pub(crate) unsafe fn configure(
             (*c).flags |= ff::AV_CODEC_FLAG_QSCALE as i32;
         }
     }
+    // Keyframes asked for (see `VideoEncoder::encode`) must be complete starting points. By default
+    // FFmpeg holds back all the pictures NVENC has room for: the last half second of a replay.
+    let always: &[(&'static str, String)] = match s.backend {
+        Backend::Nvenc => &[("forced-idr", "1".into()), ("delay", "4".into())],
+        Backend::Amf => &[("forced_idr", "1".into())],
+        _ => &[],
+    };
     let mut opts = Dict::new();
-    for (k, v) in rc.options.iter().chain(&advanced) {
+    for (k, v) in rc.options.iter().chain(&advanced).chain(always) {
         opts.set(k, v).map_err(MediaError::Unsupported)?;
     }
     Ok(opts)

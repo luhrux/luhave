@@ -74,6 +74,18 @@ impl LaneStats {
 }
 
 impl StatsSnapshot {
+    pub fn plus(self, other: StatsSnapshot) -> StatsSnapshot {
+        StatsSnapshot {
+            captured: self.captured + other.captured,
+            superseded: self.superseded + other.superseded,
+            pool_exhausted: self.pool_exhausted + other.pool_exhausted,
+            convert_errors: self.convert_errors + other.convert_errors,
+            encoded: self.encoded + other.encoded,
+            repeated: self.repeated + other.repeated,
+            skipped_ticks: self.skipped_ticks + other.skipped_ticks,
+        }
+    }
+
     pub fn since(self, earlier: StatsSnapshot) -> StatsSnapshot {
         StatsSnapshot {
             captured: self.captured - earlier.captured,
@@ -185,6 +197,7 @@ pub(crate) struct Lane {
     latest: Mutex<Option<HwFrame>>,
     sinks: Mutex<Sinks>,
     stop: AtomicBool,
+    want_keyframe: AtomicBool,
     pacer: Mutex<Option<JoinHandle<Result<()>>>>,
 }
 
@@ -248,6 +261,7 @@ impl Lane {
             latest: Mutex::new(None),
             sinks: Mutex::new(Sinks::default()),
             stop: AtomicBool::new(false),
+            want_keyframe: AtomicBool::new(false),
             pacer: Mutex::new(None),
         });
         let pacer_lane = lane.clone();
@@ -307,6 +321,11 @@ impl Lane {
         f(&mut lock(&self.sinks))
     }
 
+    /// Make the next encoded picture a keyframe.
+    pub fn request_keyframe(&self) {
+        self.want_keyframe.store(true, Ordering::SeqCst);
+    }
+
     /// Stop delivering to a sink (the caller finishes it).
     pub fn detach(&self, id: u64) {
         lock(&self.sinks).remove(id);
@@ -364,14 +383,15 @@ impl Lane {
                     origin_us = self.clock.micros(start + interval.mul_f64(tick as f64));
                     tick
                 });
-                encoder.encode(Some(frame), (tick - first) as i64, &mut packets)?;
+                let key = self.want_keyframe.swap(false, Ordering::SeqCst);
+                encoder.encode(Some(frame), (tick - first) as i64, key, &mut packets)?;
                 self.stats.encoded.fetch_add(1, Ordering::Relaxed);
                 self.deliver(&mut packets, origin_us);
             }
             tick += 1;
         }
         drop(last);
-        encoder.encode(None, 0, &mut packets)?; // flush
+        encoder.encode(None, 0, false, &mut packets)?; // flush
         self.deliver(&mut packets, origin_us);
         Ok(())
     }

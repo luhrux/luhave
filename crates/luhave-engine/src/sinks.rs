@@ -1,7 +1,7 @@
 //! Packet consumers. A sink is shared (`SharedSink`) because both the video lane and the
 //! audio pipeline deliver into the same recording file or replay ring.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::mpsc::{SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
@@ -11,6 +11,7 @@ use luhave_media::mux::{Mp4Muxer, MuxLayout};
 use luhave_media::packet::StreamParams;
 
 use crate::packet::{StreamKey, TimedPacket};
+use crate::pause::{Cutter, Verdict};
 use crate::ring::{ReplayRing, RingPacket};
 use crate::{EngineError, Result};
 
@@ -18,6 +19,8 @@ use crate::{EngineError, Result};
 /// for long. Errors are kept by the sink and reported by `finish`.
 pub(crate) trait Sink: Send {
     fn packet(&mut self, p: &Arc<TimedPacket>);
+    /// Leave out what happens while paused. Needs a keyframe afterwards.
+    fn set_paused(&mut self, _paused: bool, _now_us: i64) {}
     fn finish(&mut self) -> Result<SinkEnd>;
 }
 
@@ -57,12 +60,18 @@ impl Sink for RingSink {
 /// Packets buffered between producers and the disk writer (~3 s of video + audio).
 const FILE_QUEUE: usize = 512;
 
+/// Sound packets kept until the cutter knows what to do with them (a few seconds).
+const MAX_UNDECIDED: usize = 1024;
+
 /// Writes a fragmented MP4 on its own thread. Nothing is written before the first video
 /// keyframe, so the file is decodable from its first frame.
 pub(crate) struct FileSink {
-    tx: Option<SyncSender<Arc<TimedPacket>>>,
+    /// With the time to cut before the packet.
+    tx: Option<SyncSender<(Arc<TimedPacket>, i64)>>,
     handle: Option<JoinHandle<Result<(u64, u64)>>>,
-    started: bool,
+    cutter: Cutter,
+    /// Sound the cutter could not decide about yet.
+    undecided: VecDeque<Arc<TimedPacket>>,
     error: Option<EngineError>,
 }
 
@@ -75,16 +84,23 @@ impl FileSink {
             .enumerate()
             .map(|(i, (k, _))| (*k, i))
             .collect();
-        let (tx, rx) = sync_channel::<Arc<TimedPacket>>(FILE_QUEUE);
+        let find = |video: bool| {
+            streams
+                .iter()
+                .find(|(k, _)| (*k == StreamKey::Video) == video)
+                .map(|(_, p)| p)
+        };
+        let (video, audio) = (find(true), find(false));
+        let (tx, rx) = sync_channel::<(Arc<TimedPacket>, i64)>(FILE_QUEUE);
         let handle = std::thread::Builder::new()
             .name("luhave-muxer".into())
             .spawn(move || -> Result<(u64, u64)> {
                 let mut video_frames = 0u64;
-                for p in rx {
+                for (p, cut) in rx {
                     let Some(&i) = index.get(&p.key) else {
                         continue;
                     };
-                    if muxer.write(i, &p.pkt, p.origin_us)? && p.key == StreamKey::Video {
+                    if muxer.write(i, &p.pkt, p.origin_us, cut)? && p.key == StreamKey::Video {
                         video_frames += 1;
                     }
                 }
@@ -94,31 +110,65 @@ impl FileSink {
         Ok(Self {
             tx: Some(tx),
             handle: Some(handle),
-            started: false,
+            cutter: Cutter::new(
+                video.map_or(60, |v| v.units_per_sec()),
+                audio.map_or(48_000, |a| a.units_per_sec()),
+            ),
+            undecided: VecDeque::new(),
             error: None,
         })
     }
 }
 
-impl Sink for FileSink {
-    fn packet(&mut self, p: &Arc<TimedPacket>) {
+impl FileSink {
+    fn audio(&mut self, p: Arc<TimedPacket>) {
+        let StreamKey::Audio(track) = p.key else {
+            return;
+        };
+        match self.cutter.audio(track, p.pkt.pts(), p.t_us) {
+            Verdict::Write(cut) => self.write(&p, cut),
+            Verdict::Drop => {}
+            Verdict::Later => {
+                if self.undecided.len() == MAX_UNDECIDED {
+                    self.undecided.pop_front(); // long past; the pause goes on
+                }
+                self.undecided.push_back(p);
+            }
+        }
+    }
+
+    fn write(&mut self, p: &Arc<TimedPacket>, cut: i64) {
         if self.error.is_some() {
             return;
         }
-        if !self.started {
-            if !p.is_keyframe() {
-                return;
-            }
-            self.started = true;
-        }
         let Some(tx) = self.tx.as_ref() else { return };
         // Blocks only if the disk is seconds behind; that backpressure is intended.
-        if tx.send(p.clone()).is_err() {
+        if tx.send((p.clone(), cut)).is_err() {
             self.error = Some(EngineError::Internal(
                 "the file writer stopped unexpectedly".into(),
             ));
             tracing::error!("file writer stopped; recording data is being lost");
         }
+    }
+}
+
+impl Sink for FileSink {
+    fn packet(&mut self, p: &Arc<TimedPacket>) {
+        match p.key {
+            StreamKey::Video => {
+                let v = self.cutter.video(p.pkt.pts(), p.t_us, p.is_keyframe());
+                let Verdict::Write(cut) = v else { return };
+                self.write(p, cut);
+                for p in std::mem::take(&mut self.undecided) {
+                    self.audio(p);
+                }
+            }
+            StreamKey::Audio(_) => self.audio(p.clone()),
+        }
+    }
+
+    fn set_paused(&mut self, paused: bool, now_us: i64) {
+        self.cutter.set_paused(paused, now_us);
     }
 
     fn finish(&mut self) -> Result<SinkEnd> {
