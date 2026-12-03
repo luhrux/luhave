@@ -467,6 +467,16 @@ fn instant_replay_saves_and_shared_recording() {
 /// placed on the same clock as video). Plays the Windows "Ding" sound.
 #[test]
 fn audio_is_in_sync_with_video() {
+    check_sync(false);
+}
+
+/// The sound of one program (this test) alone.
+#[test]
+fn game_audio_is_in_sync_with_video() {
+    check_sync(true);
+}
+
+fn check_sync(game: bool) {
     if !enabled() {
         return;
     }
@@ -480,10 +490,15 @@ fn audio_is_in_sync_with_video() {
     let out = out_dir().join("luhave-test-av-sync.mp4");
     let engine = Engine::new();
     engine.set_audio_settings(luhave_engine::AudioSettings {
-        system: Some(1.0),
+        system: (!game).then_some(luhave_engine::DeviceSettings {
+            volume: 1.0,
+            device: None,
+        }),
+        game: game.then_some(1.0),
         microphone: None,
         separate_tracks: true,
     });
+    engine.set_game(Some(std::process::id()));
     let t0 = std::time::Instant::now();
     engine
         .start_recording(RecordingSpec {

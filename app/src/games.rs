@@ -92,6 +92,14 @@ pub fn current_executable(app: &AppHandle) -> Option<String> {
     i.tracker.current().map(|g| g.executable.clone())
 }
 
+/// Process id of the current game.
+#[cfg(windows)]
+fn current_pid(app: &AppHandle) -> Option<u32> {
+    let watcher = app.state::<GameWatcher>();
+    let i = watcher.lock();
+    i.tracker.current().map(|g| g.pid)
+}
+
 /// The game of a clip that began at `since`, even if it was closed in the meantime.
 pub fn since(app: &AppHandle, since: Instant) -> Option<ClipGame> {
     app.state::<GameWatcher>()
@@ -206,7 +214,11 @@ pub fn spawn(app: AppHandle) {
             let mut classifier = Classifier::default();
             let mut woken = false;
             loop {
-                if scan(&app, &mut classifier, woken) || woken {
+                let changed = scan(&app, &mut classifier, woken);
+                #[cfg(windows)]
+                app.state::<luhave_engine::Engine>()
+                    .set_game(current_pid(&app));
+                if changed || woken {
                     emit_state(&app);
                     crate::replay::apply_async(&app);
                 }

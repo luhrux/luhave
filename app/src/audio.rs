@@ -16,14 +16,20 @@ pub struct AudioUiState {
     sources: Vec<()>,
 }
 
-/// The engine's audio configuration derived from settings (game-only audio is not
-/// implemented yet and therefore not included).
+/// The engine's audio configuration derived from settings.
 #[cfg(windows)]
 pub fn engine_settings(s: &luhave_settings::Settings) -> luhave_engine::AudioSettings {
     let a = &s.audio;
+    let device = |s: &luhave_settings::AudioSource| {
+        s.enabled.then(|| luhave_engine::DeviceSettings {
+            volume: s.volume,
+            device: s.device_id.clone(),
+        })
+    };
     luhave_engine::AudioSettings {
-        system: a.system.enabled.then_some(a.system.volume),
-        microphone: a.microphone.enabled.then_some(a.microphone.volume),
+        system: device(&a.system),
+        game: a.game.enabled.then_some(a.game.volume),
+        microphone: device(&a.microphone),
         separate_tracks: a.separate_tracks,
     }
 }
@@ -63,6 +69,44 @@ pub fn emit_state(app: &AppHandle) {
     if let Err(e) = app.emit(AUDIO_STATE_EVENT, ui_state(app)) {
         tracing::warn!(error = %e, "could not emit audio state");
     }
+}
+
+#[derive(Serialize)]
+pub struct Device {
+    id: String,
+    name: String,
+    default: bool,
+}
+
+#[derive(Serialize, Default)]
+pub struct Devices {
+    outputs: Vec<Device>,
+    inputs: Vec<Device>,
+}
+
+/// Connected speakers, headphones and microphones.
+#[tauri::command]
+pub async fn audio_devices() -> Result<Devices, String> {
+    #[cfg(windows)]
+    return crate::clips::blocking(|| {
+        let (outputs, inputs) = luhave_audio::devices()?;
+        let list = |d: Vec<luhave_audio::Device>| {
+            d.into_iter()
+                .map(|d| Device {
+                    id: d.id,
+                    name: d.name,
+                    default: d.default,
+                })
+                .collect()
+        };
+        Ok(Devices {
+            outputs: list(outputs),
+            inputs: list(inputs),
+        })
+    })
+    .await;
+    #[cfg(not(windows))]
+    Ok(Devices::default())
 }
 
 #[tauri::command]

@@ -4,13 +4,13 @@
 //! Tracks: 0 = mix of all enabled sources (what players play by default); when separate
 //! tracks are enabled and more than one source is active, one extra track per source.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 use luhave_audio::timeline::{SampleTimeline, sample_index, sample_micros};
-use luhave_audio::{AudioSource, SourceKind, SourceStatus};
+use luhave_audio::{AudioSource, Input, SourceKind, SourceStatus};
 use luhave_core::clock::Clock;
 use luhave_media::audio::AacEncoder;
 use luhave_media::packet::EncodedPacket;
@@ -26,17 +26,28 @@ use crate::{EngineError, Result};
 const LATENCY_US: i64 = 150_000;
 const FRAME: usize = 1024;
 
-/// Which sources to capture and how loud (linear gain; 1.0 = unchanged).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeviceSettings {
+    /// Linear gain; 1.0 = unchanged.
+    pub volume: f32,
+    /// `None` = the default device.
+    pub device: Option<String>,
+}
+
+/// Which sources to capture.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AudioSettings {
-    pub system: Option<f32>,
-    pub microphone: Option<f32>,
+    /// Everything the computer plays, the game included.
+    pub system: Option<DeviceSettings>,
+    /// Only the game, with this gain. See [`crate::Engine::set_game`].
+    pub game: Option<f32>,
+    pub microphone: Option<DeviceSettings>,
     pub separate_tracks: bool,
 }
 
 impl AudioSettings {
     pub fn any_source(&self) -> bool {
-        self.system.is_some() || self.microphone.is_some()
+        self.system.is_some() || self.game.is_some() || self.microphone.is_some()
     }
 }
 
@@ -82,16 +93,27 @@ impl AudioPipeline {
         settings: AudioSettings,
         clock: Clock,
         mic_muted: Arc<AtomicBool>,
+        game: &Arc<AtomicU32>,
     ) -> Result<Self> {
         let mut sources = Vec::new();
-        for (kind, vol) in [
-            (SourceKind::SystemLoopback, settings.system),
-            (SourceKind::Microphone, settings.microphone),
-        ] {
-            let Some(volume) = vol else { continue };
+        let wanted = [
+            settings.system.as_ref().map(|s| {
+                let device = s.device.clone();
+                (Input::System { device }, s.volume)
+            }),
+            settings
+                .game
+                .map(|volume| (Input::Game { pid: game.clone() }, volume)),
+            settings.microphone.as_ref().map(|s| {
+                let device = s.device.clone();
+                (Input::Microphone { device }, s.volume)
+            }),
+        ];
+        for (input, volume) in wanted.into_iter().flatten() {
+            let kind = input.kind();
             let timeline = Arc::new(Mutex::new(SampleTimeline::new(2.0)));
             let status = Arc::new(Mutex::new(SourceStatus::Starting));
-            let capture = AudioSource::start(kind, clock, timeline.clone(), status.clone())
+            let capture = AudioSource::start(input, clock, timeline.clone(), status.clone())
                 .map_err(|e| {
                     EngineError::Internal(format!("starting {} audio: {e}", kind.name()))
                 })?;
@@ -189,6 +211,7 @@ impl AudioPipeline {
                 let (state, error) = match st {
                     SourceStatus::Starting => ("starting", None),
                     SourceStatus::Running => ("running", None),
+                    SourceStatus::Waiting => ("waiting", None),
                     SourceStatus::Error(e) => ("error", Some(e)),
                     SourceStatus::Stopped => ("stopped", None),
                 };

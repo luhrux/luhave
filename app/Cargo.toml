@@ -29,6 +29,7 @@ workspace = true
 tauri-build = { version = "2", features = [] }
 
 [target."cfg(windows)".dependencies]
+luhave-audio = { version = "0.1.0", path = "../crates/luhave-audio" }
 luhave-capture = { version = "0.1.0", path = "../crates/luhave-capture" }
 luhave-engine = { version = "0.1.0", path = "../crates/luhave-engine" }
 luhave-hotkeys = { version = "0.1.0", path = "../crates/luhave-hotkeys" }

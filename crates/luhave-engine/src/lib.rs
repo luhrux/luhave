@@ -32,7 +32,7 @@ mod pause;
 mod sinks;
 
 #[cfg(windows)]
-pub use audio::{AudioSettings, AudioSourceStatus};
+pub use audio::{AudioSettings, AudioSourceStatus, DeviceSettings};
 #[cfg(windows)]
 pub use engine::{Engine, RecordingSpec, RecordingSummary, ReplaySaved, ReplaySpec, ReplayStatus};
 #[cfg(windows)]

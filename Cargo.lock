@@ -2104,6 +2104,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 name = "luhave"
 version = "0.1.4"
 dependencies = [
+ "luhave-audio",
  "luhave-capture",
  "luhave-core",
  "luhave-engine",
@@ -2132,6 +2133,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "windows 0.101.0",
+ "windows-core 0.101.0",
 ]
 
 [[package]]

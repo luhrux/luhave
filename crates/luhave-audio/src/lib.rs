@@ -1,25 +1,35 @@
 //! Audio capture for Luhave.
 //!
-//! Windows: WASAPI shared mode, loopback of the default output device ("system audio") and
-//! the default microphone, converted by Windows to 48 kHz float stereo and timestamped with
+//! Windows: WASAPI shared mode, loopback of an output device ("system audio") or of one program
+//! (the game), and a microphone, converted by Windows to 48 kHz float stereo and timestamped with
 //! the engine clock. Captured blocks go into a [`timeline::SampleTimeline`] per source.
 //!
-//! Game-only audio (per-process loopback) needs game detection and is not implemented yet.
 //! Linux (PipeWire / PulseAudio) is planned.
 
+#[cfg(windows)]
+mod process;
 pub mod timeline;
 #[cfg(windows)]
 mod wasapi;
 
 #[cfg(windows)]
-pub use wasapi::AudioSource;
+pub use wasapi::{AudioSource, Input, devices};
+
+/// A sound device the user can choose.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Device {
+    pub id: String,
+    pub name: String,
+    pub default: bool,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SourceKind {
-    /// Everything played on the default output device.
+    /// Everything played on an output device.
     SystemLoopback,
-    /// The default microphone.
     Microphone,
+    /// The program being played.
+    Game,
 }
 
 impl SourceKind {
@@ -27,6 +37,7 @@ impl SourceKind {
         match self {
             Self::SystemLoopback => "system",
             Self::Microphone => "microphone",
+            Self::Game => "game",
         }
     }
 }
@@ -35,6 +46,8 @@ impl SourceKind {
 pub enum SourceStatus {
     Starting,
     Running,
+    /// No game is running.
+    Waiting,
     Error(String),
     Stopped,
 }

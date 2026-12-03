@@ -5,7 +5,7 @@
 //! the replay ring.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread::JoinHandle;
 use std::time::Instant;
@@ -18,7 +18,7 @@ use luhave_media::packet::StreamParams;
 use luhave_settings::{AudioCodec, RecordingProfile};
 use serde::Serialize;
 
-use crate::audio::{AudioPipeline, AudioSettings, AudioSourceStatus};
+use crate::audio::{AudioPipeline, AudioSettings, AudioSourceStatus, DeviceSettings};
 use crate::lane::{Lane, LaneConfig, StatsSnapshot, lock};
 use crate::packet::StreamKey;
 use crate::ring::ReplayRing;
@@ -158,6 +158,8 @@ pub struct Engine {
     clock: Clock,
     audio_settings: Mutex<AudioSettings>,
     mic_muted: Arc<AtomicBool>,
+    /// Process id of the running game, 0 if there is none.
+    game: Arc<AtomicU32>,
 }
 
 impl Default for Engine {
@@ -172,11 +174,16 @@ impl Engine {
             inner: Mutex::default(),
             clock: Clock::new(),
             audio_settings: Mutex::new(AudioSettings {
-                system: Some(1.0),
+                system: Some(DeviceSettings {
+                    volume: 1.0,
+                    device: None,
+                }),
+                game: None,
                 microphone: None,
                 separate_tracks: true,
             }),
             mic_muted: Arc::default(),
+            game: Arc::default(),
         }
     }
 
@@ -192,6 +199,11 @@ impl Engine {
 
     pub fn mic_muted(&self) -> bool {
         self.mic_muted.load(Ordering::SeqCst)
+    }
+
+    /// Process id of the running game, for recording only its sound. Applies at once.
+    pub fn set_game(&self, pid: Option<u32>) {
+        self.game.store(pid.unwrap_or(0), Ordering::SeqCst);
     }
 
     pub fn audio_status(&self) -> Vec<AudioSourceStatus> {
@@ -354,6 +366,7 @@ impl Engine {
             wanted,
             self.clock,
             self.mic_muted.clone(),
+            &self.game,
         )?);
         Ok(Some(()))
     }

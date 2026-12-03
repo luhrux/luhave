@@ -137,8 +137,9 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
       mic-mute hotkey (Alt+F7)
 - [x] Verified: loopback captures played sound; A/V placement test (+61…+76 ms incl. playback start
       latency); in the app: replay with 3 tracks (mix/system/mic), muted mic → silent tracks
-- [ ] Game-only audio (process loopback) — needs game detection (Phase 7)
-- [ ] Device selection (non-default devices), device names in the UI
+- [x] Game-only sound (process loopback, `process.rs`): tested alone against another program, sync, and in the app
+      with a pretend game. Not yet tried with a real game
+- [x] Choice of output device and microphone; follows the default device when it changes [?] (switching not tested)
 - [ ] Opus (currently reported as unsupported)
 - [ ] Track names in the MP4 (Mix / System / Microphone)
 - [ ] Audio settings changed during a recording apply only after it ends (file track layout is fixed)

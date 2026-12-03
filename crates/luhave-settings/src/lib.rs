@@ -235,7 +235,7 @@ pub struct AudioSource {
     pub enabled: bool,
     /// Linear gain, 0.0–2.0 (1.0 = unchanged).
     pub volume: f32,
-    /// Device id (`None` = system default). Ignored for game audio.
+    /// Device id (`None` = the system's default). Not used for game audio.
     pub device_id: Option<String>,
 }
 
@@ -254,7 +254,7 @@ impl Default for AudioSource {
 pub struct AudioSources {
     /// Audio of the detected game process only.
     pub game: AudioSource,
-    /// Everything else the system plays (used when game audio isolation is unavailable).
+    /// Everything the computer plays. Not together with `game`, which is part of it.
     pub system: AudioSource,
     pub microphone: AudioSource,
     /// Write game / mic as separate tracks in addition to the mixed track.
@@ -264,7 +264,6 @@ pub struct AudioSources {
 impl Default for AudioSources {
     fn default() -> Self {
         Self {
-            // Game-only audio needs game detection (Phase 7); off until it exists.
             game: AudioSource {
                 enabled: false,
                 ..AudioSource::default()
@@ -529,6 +528,13 @@ impl Settings {
                     "Volume must be 0–200 %",
                 ));
             }
+        }
+
+        if self.audio.game.enabled && self.audio.system.enabled {
+            out.push(issue(
+                "audio.game.enabled",
+                "Record either everything or only the game's sound, not both",
+            ));
         }
 
         // Profiles: non-empty, unique ids, referenced ids exist.
@@ -886,6 +892,16 @@ mod tests {
             issues.iter().any(|i| i.field == "hotkeys.take_screenshot"
                 && i.message.contains("Save instant replay"))
         );
+    }
+
+    #[test]
+    fn the_game_is_not_recorded_twice() {
+        let mut s = Settings::default();
+        s.audio.game.enabled = true;
+        let issues = s.validate().unwrap_err();
+        assert_eq!(issues[0].field, "audio.game.enabled");
+        s.audio.system.enabled = false;
+        assert_eq!(s.validate(), Ok(()));
     }
 
     #[test]

@@ -87,6 +87,7 @@ fn run() -> Result<(), String> {
             hotkeys::hotkeys_state,
             audio::audio_state,
             audio::set_mic_muted,
+            audio::audio_devices,
             replay::save_replay,
             recording::recording_state,
             recording::start_recording,
