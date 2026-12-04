@@ -1,0 +1,12 @@
+Luhave for Linux contains libraries from Ubuntu 22.04, unmodified except for where they look for each
+other (patchelf) and, in WebKitGTK, for its own programs. PACKAGES.txt lists them with the Ubuntu source
+packages they were built from. Their licenses are in the file named like the package.
+
+It also contains a small build of FFmpeg 4.4 that plays the clips (build-player-ffmpeg.sh), Luhave's own
+FFmpeg for recording, and the AppImage runtime, which starts the package.
+
+The complete source code of all of them is on the page Luhave was downloaded from:
+https://github.com/luhrux/luhave/releases
+
+You may replace any of these libraries. Unpack the package with "--appimage-extract", exchange the file in
+squashfs-root/usr/lib, and start squashfs-root/AppRun.

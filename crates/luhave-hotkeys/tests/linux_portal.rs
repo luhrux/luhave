@@ -274,7 +274,7 @@ fn the_desktop_is_asked_once_and_decides() {
     // The user changes the keys in the desktop.
     s.configure().unwrap();
     assert_eq!(t.log(), ["settings"]);
-    let about = HashMap::from([("trigger_description", Value::from("Press F5"))]);
+    let about = HashMap::from([("trigger_description", Value::from("Press <Ctrl>F5"))]);
     let body = (t.session(), vec![("mute", about)]);
     t.bus
         .emit_signal(None::<&str>, PATH, SHORTCUTS, "ShortcutsChanged", &body)
@@ -282,7 +282,7 @@ fn the_desktop_is_asked_once_and_decides() {
     assert!(next(&changes).is_some());
     let r = s.set_bindings(vec![save(), mute()]).unwrap();
     assert_eq!(r[0].1, desktop("ALT+F10"));
-    assert_eq!(r[1].1, desktop("Press F5"));
+    assert_eq!(r[1].1, desktop("Press Ctrl+F5"));
     drop(s);
 
     // The next start: the desktop remembers, so there is no question.

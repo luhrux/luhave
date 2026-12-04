@@ -41,6 +41,8 @@ echo "== libvpl"
 cmake -S "$src/libvpl" -B "$work/b-vpl" "${cmake_args[@]}" -DBUILD_EXAMPLES=OFF -DINSTALL_EXAMPLES=OFF \
     -DBUILD_TESTS=OFF >/dev/null
 ninja -C "$work/b-vpl" install >/dev/null
+# One line only: older versions of pkg-config refuse a second.
+sed -i '/^Libs.private:/d' "$prefix/lib/pkgconfig/vpl.pc"
 echo "Libs.private: -lstdc++ -ldl" >>"$prefix/lib/pkgconfig/vpl.pc"
 echo "== svt-av1"
 cmake -S "$src/svt-av1" -B "$work/b-svt" "${cmake_args[@]}" -DBUILD_TESTING=OFF -DBUILD_APPS=OFF \
@@ -64,7 +66,8 @@ make -j"$(nproc)" >/dev/null
 make install >/dev/null
 
 mkdir -p "$work/sdk/licenses"
-cp "$src/VERSIONS.txt" "$work/sdk/licenses/"
+# AMF is AMD's interface on Windows; not in this build.
+grep -v '^amf ' "$src/VERSIONS.txt" >"$work/sdk/licenses/VERSIONS.txt"
 cp "$src/ffmpeg/COPYING.LGPLv2.1" "$work/sdk/licenses/FFmpeg.txt"
 cat "$src/svt-av1/LICENSE.md" "$src/svt-av1/PATENTS.md" >"$work/sdk/licenses/SVT-AV1.txt"
 cp "$src/dav1d/COPYING" "$work/sdk/licenses/dav1d.txt"

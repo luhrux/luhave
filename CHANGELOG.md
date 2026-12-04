@@ -2,14 +2,17 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.1.6] - 2026-12-04 (first test version for Linux)
+### Added
+- **Linux**, as one file (AppImage): recording, instant replay, computer sound and microphone, screenshots, the clip
+  library and the player. Recognizing games, the game's sound alone and the overlay are still missing.
+- Linux shortcuts: on KDE, X11 desktops, and through the desktop itself on GNOME 48 and newer. Others can run commands
+  like `luhave save-replay`. On GNOME, Super takes the place of Alt for keys that GNOME uses itself.
+- Linux: an entry in the applications menu that follows the file (can be turned off), and a Quit button in Settings on
+  desktops without a tray.
 ### Fixed
 - After pausing a recording, up to two seconds of the pause could stay in the video, or be missing after going on.
 - Settings: words of some explanations were broken in the middle at the end of a line.
-### In development
-- Linux: recording, instant replay, sound, screenshots, the clip library and the player work in a test desktop (GNOME).
-  Shortcuts work on KDE and X11 desktops, and are ready for GNOME 48 and Hyprland; other desktops can run commands like
-  `luhave save-replay`. Game detection and the overlay are still missing, and there is no package yet.
 
 ## [0.1.5] - 2026-12-03 (early test version)
 ### Added

@@ -1,0 +1,12 @@
+#!/bin/sh
+# Runs the system's xdg-open without the settings that are only right for Luhave.
+PATH=${PATH#*/usr/wrap:}
+unset GST_PLUGIN_SYSTEM_PATH_1_0 GST_PLUGIN_PATH_1_0 GST_REGISTRY_FORK GST_REGISTRY_1_0 GIO_MODULE_DIR \
+    GSETTINGS_SCHEMA_DIR GTK_EXE_PREFIX GDK_PIXBUF_MODULE_FILE WEBKIT_DISABLE_DMABUF_RENDERER \
+    LD_LIBRARY_PATH APPDIR APPIMAGE ARGV0 OWD
+export PATH
+cd / || exit 1
+if command -v xdg-open >/dev/null; then
+    exec xdg-open "$@"
+fi
+exec gio open "$@"

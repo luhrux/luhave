@@ -67,7 +67,7 @@ npm --prefix ui install
 ```
 
 Then the same `cargo` and Tauri commands as above work. `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-capture
--p luhave-engine` records the real screen: the desktop asks what to share. There are no packages yet.
+-p luhave-engine` records the real screen: the desktop asks what to share.
 
 ### Build the packages
 
@@ -75,6 +75,14 @@ Writes the installer and the portable zip into `dist`:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1
+```
+
+The Linux package is built on Ubuntu 22.04, also in a container. The second command collects the source code of the
+libraries inside, which must be published together with the package:
+
+```bash
+bash scripts/package-linux.sh
+bash scripts/package-linux.sh --sources
 ```
 
 ### Rebuild FFmpeg

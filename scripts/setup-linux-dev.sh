@@ -9,7 +9,7 @@ sudo apt-get update -qq
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
     build-essential clang libclang-dev cmake ninja-build meson nasm pkg-config git curl ca-certificates \
     rsync xz-utils zip file patchelf \
-    libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev \
+    libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libssl-dev \
     libpipewire-0.3-dev libva-dev libdrm-dev libgbm-dev \
     mesa-va-drivers vainfo \
     gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav

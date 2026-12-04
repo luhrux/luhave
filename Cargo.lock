@@ -64,6 +64,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
+name = "arc-swap"
+version = "1.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "84a22b5d51209f6de83d37a0b33d320acb8da88823e42a94c075140708f032a5"
+dependencies = [
+ "rustversion",
+]
+
+[[package]]
 name = "async-broadcast"
 version = "0.7.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -635,6 +644,15 @@ name = "crossbeam-channel"
 version = "0.5.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "98b0cc327b5bc766e7fda9c9260cc0fa81b43a8e240440422dff70788e3f9ef1"
+dependencies = [
+ "crossbeam-utils",
+]
+
+[[package]]
+name = "crossbeam-queue"
+version = "0.3.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "03e8bd762f7479489c70ed6c768ddca99d7296857de437a68dcb2a94365b3fae"
 dependencies = [
  "crossbeam-utils",
 ]
@@ -2053,6 +2071,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "ksni"
+version = "0.3.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d49a7ac89853917f01d75f6bac3e7c8e282ae621dd63fbbfc50fe331304fa580"
+dependencies = [
+ "arc-swap",
+ "async-executor",
+ "async-io",
+ "async-lock",
+ "crossbeam-queue",
+ "futures-channel",
+ "futures-lite",
+ "futures-util",
+ "pastey",
+ "serde",
+ "task-local",
+ "zbus",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2195,8 +2233,9 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "luhave"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
+ "ksni",
  "luhave-audio",
  "luhave-capture",
  "luhave-core",
@@ -2214,6 +2253,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
+ "tempfile",
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
@@ -2221,7 +2261,7 @@ dependencies = [
 
 [[package]]
 name = "luhave-audio"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "luhave-core",
  "pipewire",
@@ -2233,7 +2273,7 @@ dependencies = [
 
 [[package]]
 name = "luhave-capture"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "luhave-core",
  "pipewire",
@@ -2245,7 +2285,7 @@ dependencies = [
 
 [[package]]
 name = "luhave-core"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "directories",
  "libc",
@@ -2258,7 +2298,7 @@ dependencies = [
 
 [[package]]
 name = "luhave-engine"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "luhave-audio",
  "luhave-capture",
@@ -2275,7 +2315,7 @@ dependencies = [
 
 [[package]]
 name = "luhave-games"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -2284,7 +2324,7 @@ dependencies = [
 
 [[package]]
 name = "luhave-hotkeys"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "luhave-core",
  "luhave-settings",
@@ -2297,7 +2337,7 @@ dependencies = [
 
 [[package]]
 name = "luhave-library"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "rusqlite",
  "serde",
@@ -2308,7 +2348,7 @@ dependencies = [
 
 [[package]]
 name = "luhave-media"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "ffmpeg-sys-next",
  "luhave-settings",
@@ -2320,7 +2360,7 @@ dependencies = [
 
 [[package]]
 name = "luhave-overlay"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "tracing",
  "windows 0.101.0",
@@ -2328,7 +2368,7 @@ dependencies = [
 
 [[package]]
 name = "luhave-settings"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "serde",
  "tempfile",
@@ -2839,6 +2879,12 @@ dependencies = [
  "smallvec",
  "windows-link 0.2.1",
 ]
+
+[[package]]
+name = "pastey"
+version = "0.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2ee67f1008b1ba2321834326597b8e186293b049a023cdef258527550b9935b4"
 
 [[package]]
 name = "percent-encoding"
@@ -3826,6 +3872,15 @@ name = "target-lexicon"
 version = "0.13.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "adb6935a6f5c20170eeceb1a3835a49e12e19d792f6dd344ccc76a985ca5a6ca"
+
+[[package]]
+name = "task-local"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2972044a9e5e448a506a7ff6f0d03b566d8ef4cd6918a58fc59835a0f8666626"
+dependencies = [
+ "pin-project-lite",
+]
 
 [[package]]
 name = "tauri"

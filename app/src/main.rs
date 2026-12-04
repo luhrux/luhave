@@ -9,6 +9,8 @@ mod hotkeys;
 mod logging;
 #[cfg(target_os = "linux")]
 mod media_server;
+#[cfg(target_os = "linux")]
+mod menu_entry;
 mod overlay;
 mod profiles;
 mod recording;
@@ -18,11 +20,10 @@ mod screenshots;
 mod setup;
 mod source;
 mod state;
+mod tray;
 
 use luhave_core::AppPaths;
 use luhave_settings::{Settings, Theme};
-use tauri::menu::{Menu, MenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, RunEvent, WebviewWindowBuilder};
 
 use crate::state::AppState;
@@ -114,6 +115,8 @@ fn run() -> Result<(), String> {
             recording::stop_recording,
             recording::pause_recording,
             commands::bootstrap,
+            tray::tray_visible,
+            tray::quit,
             commands::save_settings,
             commands::storage_info,
             commands::library_stats,
@@ -151,7 +154,7 @@ fn run() -> Result<(), String> {
             #[cfg(target_os = "linux")]
             app.manage(source::Sharing::default());
             audio::apply(app.handle());
-            if let Err(e) = build_tray(app.handle()) {
+            if let Err(e) = tray::build(app.handle()) {
                 // Returning the error would make Tauri panic without a visible message.
                 tracing::error!(error = %e, "could not create the tray icon");
                 luhave_core::dialog::show_error(
@@ -164,6 +167,9 @@ fn run() -> Result<(), String> {
             source::spawn_watcher(app.handle().clone());
             spawn_encoder_probe(app.handle().clone());
             overlay::init(app.handle());
+            // Before the shortcuts, which need it.
+            #[cfg(target_os = "linux")]
+            menu_entry::apply(app.handle());
             hotkeys::init(app.handle());
             clips::spawn_thumbnailer(app.handle().clone());
             recovery::spawn_recovery(app.handle().clone());
@@ -299,35 +305,4 @@ fn set_theme(w: &tauri::WebviewWindow, settings: &Settings) {
     if let Err(e) = w.set_theme(theme) {
         tracing::debug!(error = %e, "set_theme failed");
     }
-}
-
-fn build_tray(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open Luhave", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit Luhave", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &quit])?;
-
-    let mut tray = TrayIconBuilder::with_id("luhave-tray")
-        .tooltip("Luhave")
-        .menu(&menu)
-        .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "open" => show_main_window(app),
-            "quit" => app.exit(0),
-            _ => {}
-        })
-        .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                ..
-            } = event
-            {
-                show_main_window(tray.app_handle());
-            }
-        });
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
-    }
-    tray.build(app)?;
-    Ok(())
 }

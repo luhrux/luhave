@@ -73,6 +73,8 @@ pub struct General {
     pub close_to_tray: bool,
     /// Play a short system sound when a hotkey action succeeds or fails.
     pub hotkey_sound: bool,
+    /// Linux, when packed as one file: have an entry in the applications menu.
+    pub menu_entry: bool,
 }
 
 impl Default for General {
@@ -82,6 +84,7 @@ impl Default for General {
             start_minimized: false,
             close_to_tray: true,
             hotkey_sound: true,
+            menu_entry: true,
         }
     }
 }

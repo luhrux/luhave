@@ -87,9 +87,9 @@ How the costs of Tauri are kept under control:
   Windows refuses that (before 10 2004), it is not shown at all. There is never an injected overlay.
 
 Known Tauri limitations, which are documented and handled:
-- Linux WebKitGTK plays `<video>` through GStreamer. H.264 playback needs `gst-libav`
-  (or `gst-plugins-bad` `openh264dec`). The Flatpak runtime and AppImage must
-  ship these, with a fallback described in §3.8.
+- Linux WebKitGTK plays `<video>` through GStreamer. H.264 playback needs `gst-libav`.
+  The AppImage ships it with a small LGPL build of FFmpeg 4.4 (`scripts/build-player-ffmpeg.sh`), because Ubuntu's is GPL.
+- Its tray goes through `libayatana-indicator`, which is GPL-3. Luhave uses the `ksni` crate on Linux instead.
 - HEVC/AV1 `<video>` playback on Windows depends on OS codec extensions. Fallback:
   generate an H.264 **preview proxy** on demand with the user's own GPU encoder.
 
@@ -409,6 +409,19 @@ Audio sources (game/process loopback, system loopback, mic) — one thread each
   only by its menu entry `app.luhave.desktop.desktop`.
 - `luhave save-replay` (and the other actions, with dashes) is passed to the running Luhave by the single-instance
   plugin. Settings shows these commands where Luhave cannot have shortcuts for the whole system.
+
+### 2.8.1 The AppImage
+
+- `scripts/package-linux.sh` builds on Ubuntu 22.04, so glibc 2.35 is the oldest that works. Newer PipeWire headers are
+  only for compiling; the old library is linked.
+- GTK, WebKitGTK and GStreamer are inside and find each other by `rpath`, not `LD_LIBRARY_PATH`, so programs Luhave opens
+  do not get them. WebKit's built-in path to its own programs is made relative, and `AppRun` starts Luhave in that folder.
+- The C library, the graphics driver and its helpers come from the system. For libraries that a system usually has and that
+  must fit the driver or desktop (X11, Wayland, PipeWire, VA-API, …), `usr/fallback` has copies that are used only if
+  the system lacks them.
+- `app/src/menu_entry.rs` writes the menu entry. GNOME knows programs, and their shortcuts, only by that.
+- Licenses: `packages.txt` is made from what was really copied; `--sources` gathers the matching source packages, which
+  must be published next to the AppImage.
 
 ### 2.9 Storage
 

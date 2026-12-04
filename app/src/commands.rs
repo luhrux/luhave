@@ -70,6 +70,8 @@ pub struct Bootstrap {
     os: String,
     /// Whether the "Help me buy a fursuit" button has a page to open.
     support_page: bool,
+    /// Linux: runs from one file, which Luhave can put into the applications menu.
+    appimage: bool,
 }
 
 /// Initial data for the UI. Also reveals the window: it is created hidden so the
@@ -95,6 +97,10 @@ pub async fn bootstrap(window: WebviewWindow, state: State<'_, AppState>) -> Cmd
         version: luhave_core::APP_VERSION,
         os: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
         support_page: SUPPORT_URL.is_some_and(|u| u.starts_with("https://")),
+        #[cfg(target_os = "linux")]
+        appimage: crate::menu_entry::appimage(tauri::Manager::app_handle(&window)).is_some(),
+        #[cfg(not(target_os = "linux"))]
+        appimage: false,
     };
     if let Err(e) = window.show().and_then(|()| window.set_focus()) {
         tracing::warn!(error = %e, "could not show main window");
@@ -119,6 +125,8 @@ pub async fn save_settings(
     crate::replay::apply_async(&app);
     crate::games::settings_changed(&app);
     crate::overlay::refresh(&app);
+    #[cfg(target_os = "linux")]
+    crate::menu_entry::apply(&app);
     // Re-register global shortcuts (fast; done on a worker so the UI never waits on it).
     let hk_app = app.clone();
     tauri::async_runtime::spawn_blocking(move || crate::hotkeys::apply(&hk_app));

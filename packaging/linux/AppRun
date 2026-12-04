@@ -1,0 +1,33 @@
+#!/bin/sh
+# Starts Luhave from its AppImage with the libraries packed next to it.
+here=$(dirname "$(readlink -f "$0")")
+
+# Libraries the system usually has, and that must fit its graphics driver. Ours are only for systems
+# without them.
+cache=$(/sbin/ldconfig -p 2>/dev/null || ldconfig -p 2>/dev/null)
+for dir in "$here"/usr/fallback/*/; do
+    dir=${dir%/}
+    case $cache in
+        *"${dir##*/} (libc6,x86-64"*) ;;
+        *) missing=$missing:$dir ;;
+    esac
+done
+if [ -n "$cache" ] && [ -n "$missing" ]; then
+    export LD_LIBRARY_PATH="${missing#:}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+
+# Only for Luhave; usr/wrap/xdg-open takes them away again for programs it opens.
+export GST_PLUGIN_SYSTEM_PATH_1_0="$here/usr/lib/gstreamer-1.0" GST_PLUGIN_PATH_1_0=
+export GST_REGISTRY_FORK=no GST_REGISTRY_1_0="${XDG_RUNTIME_DIR:-/tmp}/luhave-gstreamer-$(id -u).bin"
+export GIO_MODULE_DIR="$here/usr/lib/gio/modules" GSETTINGS_SCHEMA_DIR="$here/usr/share/glib-2.0/schemas"
+export GTK_EXE_PREFIX="$here/usr" GDK_PIXBUF_MODULE_FILE="$here/usr/lib/gdk-pixbuf-loaders.cache"
+export PATH="$here/usr/wrap:$PATH"
+
+# WebKit shows an empty window or stops with many versions of NVIDIA's own driver otherwise.
+if [ -e /proc/driver/nvidia/version ]; then
+    export WEBKIT_DISABLE_DMABUF_RENDERER="${WEBKIT_DISABLE_DMABUF_RENDERER-1}"
+fi
+
+# WebKit looks for its own programs from here (see scripts/package-linux.sh).
+cd "$here/usr" || exit 1
+exec "$here/usr/bin/luhave" "$@"

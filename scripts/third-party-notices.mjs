@@ -1,5 +1,5 @@
 // Generates packaging/THIRD_PARTY_NOTICES.txt: the licenses of everything shipped with Luhave
-// (Rust crates linked into the exe, bundled JavaScript, FFmpeg). Run by package-windows.ps1.
+// (Rust crates linked into the exe, bundled JavaScript, FFmpeg). Run by the package scripts.
 //   node scripts/third-party-notices.mjs
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -7,7 +7,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const TARGET = "x86_64-pc-windows-msvc";
+const windows = process.platform === "win32";
+const TARGET = windows ? "x86_64-pc-windows-msvc" : "x86_64-unknown-linux-gnu";
 const isLicense = (f) => /^(licen[cs]e|copying|notice|unlicense)/i.test(f);
 
 function licenseTexts(dir) {
@@ -55,8 +56,8 @@ if (bad.length) throw new Error("incompatible license: " + bad.map((b) => `${b.n
 
 // ---- FFmpeg ----
 const sdk = join(root, "third_party/ffmpeg/sdk");
-const version = readFileSync(join(sdk, "VERSION"), "utf8").trim();
-const conf = execFileSync(join(sdk, "bin/ffmpeg.exe"), ["-hide_banner", "-buildconf"], { encoding: "utf8" });
+const version = readFileSync(join(sdk, "VERSION"), "utf8").trim().replace("-linux", "");
+const conf = execFileSync(join(sdk, windows ? "bin/ffmpeg.exe" : "bin/ffmpeg"), ["-hide_banner", "-buildconf"], { encoding: "utf8" });
 if (/--enable-(gpl|nonfree)\b/.test(conf)) throw new Error("refusing to package a GPL/nonfree FFmpeg build");
 if (!/--disable-autodetect\b/.test(conf)) throw new Error("not Luhave's own FFmpeg build; run scripts/fetch-ffmpeg.ps1");
 // Everything inside the DLLs: name, repository, commit (written by build-ffmpeg.sh).
@@ -68,7 +69,8 @@ const ffTexts = readdirSync(join(sdk, "licenses"))
 for (const [name] of parts)
   if (name !== "ffmpeg" && !ffTexts.some(([n, t]) => n.toLowerCase() === name && t)) throw new Error("no license text for " + name);
 for (const [, flag] of conf.matchAll(/--enable-(lib\w+)/g))
-  if (!["libvpl", "libsvtav1", "libdav1d"].includes(flag)) throw new Error("no license handling for " + flag);
+  // libdrm is not inside: it comes from the Linux system.
+  if (!["libvpl", "libsvtav1", "libdav1d", ...(windows ? [] : ["libdrm"])].includes(flag)) throw new Error("no license handling for " + flag);
 
 const line = "=".repeat(80);
 let out = `LUHAVE - THIRD-PARTY NOTICES
@@ -79,19 +81,19 @@ ${line}
 FFmpeg ${version} (avcodec, avformat, avutil, swresample, swscale)
 License: GNU LGPL version 2.1 or later. Copyright (c) the FFmpeg developers.
 
-Luhave uses unmodified FFmpeg libraries as separate DLL files. You may replace them with your
-own compatible builds. The full license text is in licenses\\FFmpeg-LGPL-2.1.txt.
+Luhave uses unmodified FFmpeg libraries as separate files. You may replace them with your
+own compatible builds. The full license text is in ${windows ? "licenses/" : ""}FFmpeg-LGPL-2.1.txt.
 
-The complete source code and the build script, next to the same binaries:
+The complete source code and the build script${windows ? ", next to the same binaries" : " (for Linux: scripts/build-ffmpeg-linux.sh in Luhave's source code)"}:
 https://github.com/luhrux/luhave/releases/tag/ffmpeg-${version}
-
-These DLLs contain the following software. The license texts follow below.
+${windows ? "" : "\nThe folder libraries has the licenses of the other libraries in this package.\n"}
+These libraries contain the following software. The license texts follow below.
 ${parts.map(([name, url, commit]) => `${name}  ${url}  ${commit}`).join("\n")}
-MinGW-w64 and GCC runtime code, added by the compiler (GCC: with the GCC Runtime Library Exception)
+${windows ? "MinGW-w64 and GCC runtime code, added by the compiler (GCC: with the GCC Runtime Library Exception)" : ""}
 
 Build configuration:
 ${conf.trim()}
-${ffTexts.map(([name, text]) => `\n${line}\n${name} (part of the FFmpeg DLLs)\n${"-".repeat(80)}\n\n${text}\n`).join("")}
+${ffTexts.map(([name, text]) => `\n${line}\n${name} (part of the FFmpeg libraries)\n${"-".repeat(80)}\n\n${text}\n`).join("")}
 ${line}
 SUMMARY
 
@@ -104,6 +106,6 @@ for (const i of items) for (const t of i.texts) byText.set(t, [...(byText.get(t)
 for (const [text, names] of byText) out += `\n${line}\n${[...new Set(names)].join(", ")}\n${"-".repeat(80)}\n\n${text}\n`;
 
 const missing = items.filter((i) => !i.texts.length);
-writeFileSync(join(root, "packaging/THIRD_PARTY_NOTICES.txt"), out.replace(/\r?\n/g, "\r\n"));
+writeFileSync(join(root, "packaging/THIRD_PARTY_NOTICES.txt"), windows ? out.replace(/\r?\n/g, "\r\n") : out);
 console.log(`${items.length} components, ${byText.size} distinct license texts`);
 console.log("no license file in package (license id listed in summary): " + missing.map((m) => `${m.name} [${m.license}]`).join(", "));

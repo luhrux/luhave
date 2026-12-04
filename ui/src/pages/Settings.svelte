@@ -31,6 +31,11 @@
   const declined = $derived(byDesktop && hotkeys.state.list.some((h) => h.state === "failed"));
   let hotkeyError = $state<string | null>(null);
 
+  let tray = $state(true);
+  $effect(() => {
+    if (app.linux) api.trayVisible().then((v) => (tray = v), () => {});
+  });
+
   async function configureHotkeys() {
     hotkeyError = null;
     try {
@@ -239,13 +244,29 @@
   <section class="card">
     <h2>General</h2>
     <div class="setting">
-      <div class="label"><span>Keep running in the tray when the window is closed</span><span class="hint">Closing the window frees its memory; recording continues in the background.</span></div>
+      <div class="label">
+        <span>Keep running {tray ? "in the tray " : ""}when the window is closed</span>
+        <span class="hint">Closing the window frees its memory; recording continues in the background.
+          {#if !tray}Your desktop shows no tray icons (GNOME needs an extension for them), so start Luhave again to get the window back.{/if}</span>
+      </div>
       <input type="checkbox" class="switch" bind:checked={s.general.close_to_tray} onchange={save} />
     </div>
     <div class="setting">
-      <div class="label"><span>Start minimized to tray</span></div>
+      <div class="label"><span>{tray ? "Start minimized to tray" : "Start without a window"}</span></div>
       <input type="checkbox" class="switch" bind:checked={s.general.start_minimized} onchange={save} />
     </div>
+    {#if app.boot?.appimage}
+      <div class="setting">
+        <div class="label"><span>Show Luhave in the applications menu</span><span class="hint">The entry follows this file when you move it and start it again. Some desktops, such as GNOME, allow shortcuts only with it.</span></div>
+        <input type="checkbox" class="switch" bind:checked={s.general.menu_entry} onchange={save} />
+      </div>
+    {/if}
+    {#if !tray}
+      <div class="setting">
+        <div class="label"><span>Quit</span><span class="hint">Ends Luhave completely. A recording is finished and saved first.</span></div>
+        <button class="btn" onclick={() => api.quit()}>Quit Luhave</button>
+      </div>
+    {/if}
     <div class="setting">
       <div class="label"><span>Setup</span><span class="hint">Tests how fast this computer can record and suggests settings.</span></div>
       <button class="btn" onclick={() => (app.setupOpen = true)}>Run setup again</button>

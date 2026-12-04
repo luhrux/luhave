@@ -110,7 +110,7 @@ export interface SourceChoices {
 
 export interface Settings {
   version: number;
-  general: { first_run_complete: boolean; start_minimized: boolean; close_to_tray: boolean; hotkey_sound: boolean };
+  general: { first_run_complete: boolean; start_minimized: boolean; close_to_tray: boolean; hotkey_sound: boolean; menu_entry: boolean };
   appearance: {
     theme: Theme;
     accent: string;
@@ -164,6 +164,8 @@ export interface Bootstrap {
   version: string;
   os: string;
   support_page: boolean;
+  /** Linux: runs from one file, which can be in the applications menu. */
+  appimage: boolean;
 }
 
 export interface StorageInfo {
@@ -473,6 +475,8 @@ export const api = {
   notices: () => invoke<string[]>("notices"),
   dismissNotices: () => invoke<void>("dismiss_notices"),
   replayState: () => invoke<ReplayUiState>("replay_state"),
+  trayVisible: () => invoke<boolean>("tray_visible"),
+  quit: () => invoke<void>("quit"),
   hotkeysState: () => invoke<HotkeysState>("hotkeys_state"),
   /** Linux only: the desktop's settings, or its question once more. */
   configureHotkeys: () => invoke<void>("configure_hotkeys"),

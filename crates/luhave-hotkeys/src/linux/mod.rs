@@ -95,7 +95,25 @@ impl HotkeyService {
     /// first; this waits for that.
     pub fn set_bindings(&self, bindings: Vec<Binding>) -> Result<Results, HotkeyError> {
         Ok(match &self.backend {
-            Backend::X11(g) => g.set(bindings),
+            Backend::X11(g) => {
+                // Through Xwayland GNOME seems to agree to its own keys, too.
+                let taken: Vec<&str> = bindings
+                    .iter()
+                    .filter(|b| {
+                        self.manager == Manager::XwaylandOnly
+                            && keys::on_gnome()
+                            && keys::gnome_uses(&b.hotkey)
+                    })
+                    .map(|b| b.action)
+                    .collect();
+                let mut results = g.set(bindings);
+                for (action, r) in &mut results {
+                    if *r == Registration::Active && taken.contains(action) {
+                        *r = Registration::InUse;
+                    }
+                }
+                results
+            }
             Backend::Kde(k) => k.set(bindings),
             Backend::Portal(p) => p.set(&bindings),
             Backend::Nothing(why) => bindings

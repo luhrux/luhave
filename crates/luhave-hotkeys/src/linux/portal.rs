@@ -10,7 +10,7 @@ use luhave_core::portal::{
 use zbus::blocking::{Connection, Proxy};
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 
-use super::keys::trigger;
+use super::keys::{for_gnome, on_gnome, trigger};
 use crate::{Binding, Registration, Results};
 
 const INTERFACE: &str = "org.freedesktop.portal.GlobalShortcuts";
@@ -73,7 +73,8 @@ fn triggers(listed: Listed) -> HashMap<String, String> {
         .into_iter()
         .map(|(id, mut about)| {
             let t = take::<String>(&mut about, "trigger_description").unwrap_or_default();
-            (id, t)
+            // GNOME says "Press <Shift><Alt>F10".
+            (id, t.replace('<', "").replace('>', "+"))
         })
         .collect()
 }
@@ -170,12 +171,18 @@ impl Shortcuts {
         let agreed = match known() {
             Some(k) if bindings.iter().all(|b| k.contains_key(b.action)) => k,
             _ => {
+                let gnome = on_gnome();
                 let wanted: Vec<(&str, Options<'_>)> = bindings
                     .iter()
                     .map(|b| {
                         let mut about = Options::new();
                         about.insert("description", b.description.into());
-                        about.insert("preferred_trigger", trigger(&b.hotkey).into());
+                        let keys = if gnome {
+                            for_gnome(&b.hotkey)
+                        } else {
+                            b.hotkey.clone()
+                        };
+                        about.insert("preferred_trigger", trigger(&keys).into());
                         (b.action, about)
                     })
                     .collect();

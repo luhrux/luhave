@@ -120,6 +120,36 @@ pub fn trigger(h: &Hotkey) -> String {
     out
 }
 
+/// Whether this is GNOME, or a desktop made from it.
+pub fn on_gnome() -> bool {
+    std::env::var("XDG_CURRENT_DESKTOP")
+        .is_ok_and(|d| d.split(':').any(|d| d.eq_ignore_ascii_case("GNOME")))
+}
+
+/// Keys GNOME itself uses for windows, such as Alt+F10 to maximize them. It lets other programs ask
+/// for them, but they never arrive.
+pub fn gnome_uses(h: &Hotkey) -> bool {
+    let m = h.modifiers;
+    m.alt
+        && !m.ctrl
+        && !m.super_key
+        && match h.key.as_str() {
+            "F2" | "F4" | "F5" | "F7" | "F8" | "F10" => !m.shift,
+            "F6" | "Tab" => true,
+            _ => false,
+        }
+}
+
+/// The same with the Super key instead of Alt if GNOME needs that.
+pub fn for_gnome(h: &Hotkey) -> Hotkey {
+    let mut h = h.clone();
+    if gnome_uses(&h) {
+        h.modifiers.alt = false;
+        h.modifiers.super_key = true;
+    }
+    h
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -149,6 +179,16 @@ mod tests {
             assert_eq!(keycode(k), Some(code), "{k}");
         }
         assert_eq!(keycode("Bogus"), None);
+    }
+
+    #[test]
+    fn suggests_keys_gnome_does_not_use() {
+        let t = |s: &str| for_gnome(&s.parse().expect(s)).to_string();
+        assert_eq!(t("Alt+F10"), "Super+F10");
+        assert_eq!(t("Alt+F7"), "Super+F7");
+        for free in ["Alt+Shift+F10", "Alt+F9", "Alt+F11", "Ctrl+Alt+F6", "F10"] {
+            assert_eq!(t(free), free.parse::<Hotkey>().expect(free).to_string());
+        }
     }
 
     #[test]

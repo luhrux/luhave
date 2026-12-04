@@ -8,9 +8,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested · `[?]`
    Before publishing: see the release blockers in Phase 11.
 3. Verify hotkeys and capture inside real fullscreen games (incl. ones running as administrator).
 4. Precise A/V sync test with a known visual + audio event in the captured content.
-5. Linux: package first (AppImage on an older base than Ubuntu 24.04, with the GStreamer plugins the player needs), then
-   game detection, game sound, overlay, and AMD/Intel tests. The package must put `app.luhave.desktop.desktop` in the
-   user's menu (`Exec` = the AppImage): without it GNOME 48+ gives Luhave no shortcuts, and Wayland no window icon.
+5. Linux: game detection, game sound, overlay, and tests on real PCs with AMD, Intel and NVIDIA, on Fedora and Arch.
 
 Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-capture -p luhave-engine`
 (optional `LUHAVE_TEST_OUT=<dir>` for the test recording). Without the variable they pass trivially.
@@ -166,7 +164,7 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [ ] Overlay in exclusive fullscreen: not possible without putting code into the game, so not planned
 - [x] Linux: shortcuts and their sounds. Tested with real key presses on X11 (Xvfb) and, in the app, on KDE (KWin 5.27)
 - [x] Linux: `luhave save-replay` and the like, for the desktop's own keyboard settings. Tested in the app on GNOME 46
-- [?] Linux: GlobalShortcuts portal (GNOME 48+, Hyprland), tested only against a stand-in (`tests/linux_portal.rs`);
+- [?] Linux: GlobalShortcuts portal (GNOME 48+, Hyprland), tested with real key presses on GNOME 50, in the app; not on Hyprland;
       X11 shortcuts through Xwayland; KDE 6; recording by shortcut on KDE (its sharing window does not open in the test)
 
 ## Phase 7 — Game detection
@@ -224,5 +222,9 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [ ] Silent updates close a running Luhave; an active recording is then repaired on the next start
 - [x] Visible error message when startup fails (verified)
 - [?] Visible error message when the window cannot be opened (written; only WebView2's own message was seen in the test)
-- [ ] AppImage, Flatpak, .deb, .rpm
+- [x] AppImage (`scripts/package-linux.sh`, built on Ubuntu 22.04), without GPL parts. Verified in virtual systems:
+      Ubuntu 24.04 with GNOME 46 and 26.04 with GNOME 50 (setup, replay, recording, shortcuts, screenshot, player),
+      start on a bare Ubuntu 22.04 (its own libraries stand in), tray against a stand-in, opening links
+- [?] AppImage on Fedora, Arch, openSUSE, Debian; with NVIDIA's own driver (the web view's faster drawing is off there)
+- [ ] Flatpak, .deb, .rpm
 - [ ] Clean-machine verification (Windows Sandbox / fresh VM)

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Luhave
+Comment=Record and clip your games
+Exec=luhave
+Icon=luhave
+Categories=AudioVideo;Video;Recorder;
+Keywords=clip;replay;record;screenshot;game;
+StartupWMClass=luhave
+Terminal=false
