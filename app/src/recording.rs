@@ -23,7 +23,7 @@ pub struct LastRecording {
 
 #[derive(Clone, Serialize, Default)]
 pub struct RecordingState {
-    active: bool,
+    pub active: bool,
     paused: bool,
     /// Recorded so far, without pauses.
     recorded_ms: u64,

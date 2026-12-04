@@ -110,7 +110,7 @@ export interface SourceChoices {
 
 export interface Settings {
   version: number;
-  general: { first_run_complete: boolean; start_minimized: boolean; close_to_tray: boolean; hotkey_sound: boolean; menu_entry: boolean };
+  general: { first_run_complete: boolean; start_minimized: boolean; close_to_tray: boolean; hotkey_sound: boolean; menu_entry: boolean; check_updates: boolean };
   appearance: {
     theme: Theme;
     accent: string;
@@ -343,6 +343,20 @@ export interface OverlayState {
   hidden: boolean;
 }
 
+export const UPDATES_EVENT = "updates";
+
+export interface UpdatesState {
+  phase: "unknown" | "checking" | "up_to_date" | "available" | "downloading" | "installing";
+  /** Whether this build knows where to look. */
+  supported: boolean;
+  /** Whether this copy can replace itself. */
+  can_install: boolean;
+  version: string | null;
+  notes: string | null;
+  progress: number | null;
+  error: string | null;
+}
+
 export interface HotkeysState {
   /** Who decides about the keys; "xwayland": Luhave, but only while an X11 program has the keyboard. */
   manager: "luhave" | "xwayland" | "desktop";
@@ -479,6 +493,10 @@ export const api = {
   replayState: () => invoke<ReplayUiState>("replay_state"),
   trayVisible: () => invoke<boolean>("tray_visible"),
   quit: () => invoke<void>("quit"),
+  updatesState: () => invoke<UpdatesState>("updates_state"),
+  checkUpdates: () => invoke<void>("check_updates"),
+  installUpdate: () => invoke<void>("install_update"),
+  openUpdatePage: () => invoke<void>("open_update_page"),
   hotkeysState: () => invoke<HotkeysState>("hotkeys_state"),
   /** Linux only: the desktop's settings, or its question once more. */
   configureHotkeys: () => invoke<void>("configure_hotkeys"),

@@ -14,6 +14,9 @@ function Invoke-Checked([string]$What, [scriptblock]$Command) {
     if ($LASTEXITCODE -ne 0) { throw "$What failed (exit code $LASTEXITCODE)" }
 }
 
+if (-not $env:LUHAVE_UPDATE_KEY -and (Select-String -Quiet -SimpleMatch 'LUHAVE_UPDATE_KEY = ""' .cargoconfig.toml)) {
+    throw 'There is no key for updates yet: node scriptsmake-update-key.mjs (see DEVELOPMENT.md)'
+}
 Invoke-Checked 'FFmpeg SDK' { powershell -NoProfile -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1 }
 Invoke-Checked 'Third-party notices' { node scripts\third-party-notices.mjs }
 # The compiler writes source paths into the program. Keep the name of the Windows account out of them.

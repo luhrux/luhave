@@ -8,6 +8,7 @@ import { replay } from "./replay.svelte";
 import { hotkeys } from "./hotkeys.svelte";
 import { games } from "./games.svelte";
 import { audio } from "./audio.svelte";
+import { updates } from "./updates.svelte";
 
 export type Page = "home" | "clips" | "screenshots" | "recording" | "games" | "settings";
 
@@ -53,6 +54,7 @@ class AppState {
       void games.start();
       void hotkeys.start();
       void audio.start();
+      void updates.start();
       void listen<string[]>(NOTICES_EVENT, (e) => (this.notices = e.payload));
       this.notices = await api.notices();
     } catch (e) {

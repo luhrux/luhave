@@ -390,6 +390,14 @@ Audio sources (game/process loopback, system loopback, mic) — one thread each
   which picks the game's own profile. The buffer restarts only if the encoding really differs.
 - A replay belongs to the current game, or to one that closed within the saved time span.
 
+### 2.7.1 Updates
+
+`app/src/updates.rs` uses Tauri's updater plugin from the backend only; the web view has no permission for it. The list is
+`updates.json` on the main branch, not GitHub's "latest release", which skips test versions. Signatures contain the version
+(`requireSignedVersion`), so an old package cannot be passed off as a new one. On Windows the setup program replaces the
+files and starts Luhave again; because the plugin ends the process at once, the engine is shut down before. The AppImage
+replaces its own file. Copies without `uninstall.exe` next to them, or with their own data folder, cannot install.
+
 ### 2.8 Global hotkeys
 
 - The settings name letters and signs by their place on a US keyboard (`Q` is the key labelled A on a French one), as

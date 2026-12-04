@@ -21,6 +21,7 @@ mod setup;
 mod source;
 mod state;
 mod tray;
+mod updates;
 
 use luhave_core::AppPaths;
 use luhave_settings::{Settings, Theme};
@@ -90,12 +91,14 @@ fn run() -> Result<(), String> {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(state)
         .manage(recording::RecordingSlot::default())
         .manage(replay::ReplayControl::default())
         .manage(hotkeys::Hotkeys::default())
         .manage(games::GameWatcher::default())
         .manage(overlay::OverlayControl::default())
+        .manage(updates::Updates::default())
         .manage(journal)
         .invoke_handler(tauri::generate_handler![
             commands::notices,
@@ -115,6 +118,10 @@ fn run() -> Result<(), String> {
             recording::stop_recording,
             recording::pause_recording,
             commands::bootstrap,
+            updates::updates_state,
+            updates::check_updates,
+            updates::install_update,
+            updates::open_update_page,
             tray::tray_visible,
             tray::quit,
             commands::save_settings,
@@ -173,6 +180,7 @@ fn run() -> Result<(), String> {
             hotkeys::init(app.handle());
             clips::spawn_thumbnailer(app.handle().clone());
             recovery::spawn_recovery(app.handle().clone());
+            updates::spawn(app.handle());
             if !start_minimized {
                 show_main_window(app.handle());
             }

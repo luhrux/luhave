@@ -85,6 +85,19 @@ bash scripts/package-linux.sh
 bash scripts/package-linux.sh --sources
 ```
 
+### Updates
+
+Luhave asks `updates.json` in this repository once a day for a newer version. It only installs packages that are signed
+for exactly that version with a key only the publisher has.
+
+- Once: `node scripts/make-update-key.mjs` makes the key and puts its public half into `.cargo/config.toml`. Keep a copy
+  of the secret half (`.luhave/update.key` in your user folder) and its password. If they are lost, everyone has to
+  install a version with a new key by hand.
+- For each version, after both packages are built: `node scripts/sign-update.mjs` signs them and writes
+  `updates.json` with the part of the changelog about it. Publish the release **first**, then push `updates.json`.
+- To try it: build with another `LUHAVE_UPDATE_KEY` and `LUHAVE_UPDATE_URL` in the environment, and for an address without
+  https with `--config '{"plugins":{"updater":{"dangerousInsecureTransportProtocol":true}}}'`.
+
 ### Rebuild FFmpeg
 
 Only needed to change or update the bundled FFmpeg. `scripts/build-ffmpeg.sh` runs as root on a throwaway

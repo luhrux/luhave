@@ -75,6 +75,8 @@ pub struct General {
     pub hotkey_sound: bool,
     /// Linux, when packed as one file: have an entry in the applications menu.
     pub menu_entry: bool,
+    /// Ask GitHub once a day whether there is a newer version.
+    pub check_updates: bool,
 }
 
 impl Default for General {
@@ -85,6 +87,7 @@ impl Default for General {
             close_to_tray: true,
             hotkey_sound: true,
             menu_entry: true,
+            check_updates: true,
         }
     }
 }

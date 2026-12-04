@@ -9,6 +9,8 @@
   import EncoderTable from "../lib/EncoderTable.svelte";
   import { formatSeconds } from "../lib/format";
   import { hotkeys } from "../lib/hotkeys.svelte";
+  import UpdateInfo from "../lib/UpdateInfo.svelte";
+  import { updates } from "../lib/updates.svelte";
 
   const s = $derived(app.settings as Settings);
   const paths = $derived(app.boot?.paths);
@@ -276,6 +278,31 @@
   <section class="card">
     <h2>Encoders</h2>
     <EncoderTable />
+  </section>
+
+  <section class="card">
+    <h2>Updates</h2>
+    <div class="setting">
+      <div class="label">
+        <span>Look for updates</span>
+        <span class="hint">
+          {#if updates.state?.supported}Asks GitHub once a day for a newer version. GitHub sees your IP address, as when you visit its website. Nothing is installed before you click.
+          {:else}This version cannot look for updates. New ones are on the download page.{/if}
+        </span>
+      </div>
+      <input type="checkbox" class="switch" aria-label="Look for updates" disabled={!updates.state?.supported} bind:checked={s.general.check_updates} onchange={save} />
+    </div>
+    <UpdateInfo />
+    {#if !updates.state?.supported}
+      <div class="row"><button class="btn" onclick={updates.openPage}>Open download page</button></div>
+      {#if updates.pageError}<p class="field-error selectable" role="alert">{updates.pageError}</p>{/if}
+    {:else if !["available", "downloading", "installing"].includes(updates.state.phase)}
+      <div class="row">
+        <button class="btn" disabled={updates.state.phase === "checking"} onclick={() => api.checkUpdates()}>Look now</button>
+        <span class="muted" role="status">{updates.state.phase === "checking" ? "Looking…" : updates.state.phase === "up_to_date" ? "You have the newest version." : ""}</span>
+      </div>
+      {#if updates.state.error}<p class="field-error selectable" role="alert">{updates.state.error}</p>{/if}
+    {/if}
   </section>
 
   <section class="card">

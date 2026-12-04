@@ -59,6 +59,11 @@ EOS
     exit 0
 fi
 
+if [ -z "${LUHAVE_UPDATE_KEY:-}" ] && grep -q '^LUHAVE_UPDATE_KEY = ""' .cargo/config.toml; then
+    echo "There is no key for updates yet: node scripts/make-update-key.mjs (see DEVELOPMENT.md)" >&2
+    exit 1
+fi
+
 echo "== App"
 PKG_CONFIG_PATH=$(bash scripts/fetch-pipewire-headers.sh)
 export PKG_CONFIG_PATH

@@ -5,6 +5,8 @@
   import { app, type Page } from "./lib/state.svelte";
   import Icon, { type IconName } from "./lib/Icon.svelte";
   import Setup from "./lib/Setup.svelte";
+  import UpdateInfo from "./lib/UpdateInfo.svelte";
+  import { updates } from "./lib/updates.svelte";
   import Home from "./pages/Home.svelte";
   import Clips from "./pages/Clips.svelte";
   import Screenshots from "./pages/Screenshots.svelte";
@@ -23,6 +25,7 @@
 
   let systemDark = $state(true);
   let dismissedWarnings = $state(false);
+  const newer = $derived(updates.state && ["available", "downloading", "installing"].includes(updates.state.phase) ? updates.state.version : null);
 
   onMount(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
@@ -121,6 +124,12 @@
     </nav>
 
     <main class="content">
+      {#if newer && updates.hidden !== newer && app.page !== "settings"}
+        <div class="notice" style="margin-bottom: var(--space-4)">
+          <Icon name="info" />
+          <UpdateInfo onlater={() => (updates.hidden = newer)} />
+        </div>
+      {/if}
       {#if app.notices.length > 0}
         <div class="notice" style="margin-bottom: var(--space-4)">
           <Icon name="info" />
