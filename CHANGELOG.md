@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.1.7] - 2026-12-04 (early test version)
 ### Fixed
 - Shortcuts follow the keyboard layout. Keys that US keyboards do not have, such as `<` next to the left Shift key, can
   be used. On French, German and other layouts, Luhave listened to another key than the one that was pressed in
