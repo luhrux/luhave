@@ -223,7 +223,7 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [ ] Code signing (unsigned: SmartScreen warns on first run)
 - [x] Updates from inside the app (`updates.rs`), tested with packages signed by a test key: Windows setup and AppImage from
       one version to the next; damaged file, old file announced as new and running recording refused
-- [ ] Updates: the publisher's real key, and the first `updates.json` on GitHub
+- [x] Updates: the publisher's real key, and the first `updates.json` on GitHub (0.1.8)
 - [ ] Silent updates close a running Luhave; an active recording is then repaired on the next start
 - [x] Visible error message when startup fails (verified)
 - [?] Visible error message when the window cannot be opened (written; only WebView2's own message was seen in the test)

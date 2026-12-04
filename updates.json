@@ -1,0 +1,15 @@
+{
+  "version": "0.1.8",
+  "notes": "Added:\n- Luhave tells you when there is a newer version and what is new in it. One click downloads it, installs it and starts Luhave again; nothing is installed before that, and never during a recording. Settings → Updates turns it off. Portable copies on Windows only get a link to the download page.",
+  "pub_date": "2026-12-04T21:20:52.480Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRTDBacHlGQmloUkpUbldHMnZlc1MySk5BTGFqUzJERXhBTTFGZ1djdXVYYkZJS3dEb0R5UFhZcExHb0tlc0tlNHlkQnBXZVlDam5XbWMvN3Izcm8wSEVOQlI1SytVYlFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDE5MjQ3CWZpbGU6THVoYXZlXzAuMS44X3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjEuOApkSjcwK2tKMWdPcW50akhlMzdVNUxseTh1MllCY3lLMFVoM1BZbC9UWDhkSTJxUm5iY0dvaXJmbFBQeFVXRzZEQk8wUEVBK3AweGtKd3hJcGRsV1dBQT09Cg==",
+      "url": "https://github.com/luhrux/luhave/releases/download/v0.1.8/Luhave_0.1.8_x64-setup.exe"
+    },
+    "linux-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRTDBacHlGQmloUlBtY2VPL0w3T1VBaENTWm82dE5MNEJLT2hrM2o5bjRNK2ZRcDhmSEJyMzVSVStNcmRQR2prcHQ4ZThjTXZyb1JrZVBvWDlPQWN4VDZCVlZBT2ZiVlFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDE5MjUyCWZpbGU6THVoYXZlXzAuMS44X3g4Nl82NC5BcHBJbWFnZQl2ZXJzaW9uOjAuMS44CmxvNmYyV1Q4eVdnUXE0RXlyMkNFYk5ZSkM0TmJaaE1sSGozVlZQYVFyMk5VT2NBVTRoSkdlbVU5L3ZwUlQwc0Q0dklDaEg5WXpndGxBVHBGYkI1ZkNRPT0K",
+      "url": "https://github.com/luhrux/luhave/releases/download/v0.1.8/Luhave_0.1.8_x86_64.AppImage"
+    }
+  }
+}
