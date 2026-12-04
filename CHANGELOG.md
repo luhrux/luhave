@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.9] - 2026-12-04 (early test version)
+### Changed
+- Nothing new in the app. This version is a test of the updates from inside Luhave: if you got it with one click, they
+  work.
+
 ## [0.1.8] - 2026-12-04 (early test version)
 ### Added
 - Luhave tells you when there is a newer version and what is new in it. One click downloads it, installs it and starts
