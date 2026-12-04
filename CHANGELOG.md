@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.1.8] - 2026-12-04 (early test version)
 ### Added
 - Luhave tells you when there is a newer version and what is new in it. One click downloads it, installs it and starts
   Luhave again; nothing is installed before that, and never during a recording. Settings → Updates turns it off.

@@ -8,7 +8,7 @@ LUHAVE_SUPPORT_URL = "https://ko-fi.com/luhrux"
 # Where Luhave looks for newer versions, and the public half of the key they are signed with (made by
 # scripts/make-update-key.mjs). Without a key, Luhave does not look and Settings says so.
 LUHAVE_UPDATE_URL = "https://raw.githubusercontent.com/luhrux/luhave/main/updates.json"
-LUHAVE_UPDATE_KEY = ""
+LUHAVE_UPDATE_KEY = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ0QTExODE0NzI5QUQxMEIKUldRTDBacHlGQmloUkJFYWhkbmhRUFZSajBxdVc2a1MyQW03VElNR1FyQlR1L0Zpbk85UmFYTkoK"
 
 # On Windows, executables built by cargo (tests, `cargo run`, `tauri dev`) need the FFmpeg DLLs.
 # This runner puts the SDK's bin folder on PATH for the child process only.
