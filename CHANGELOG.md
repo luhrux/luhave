@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [0.1.6] - 2026-12-04 (first test version for Linux)
+## [0.1.6] - 2026-12-04 (early test version, the first for Linux)
 ### Added
 - **Linux**, as one file (AppImage): recording, instant replay, computer sound and microphone, screenshots, the clip
   library and the player. Recognizing games, the game's sound alone and the overlay are still missing.

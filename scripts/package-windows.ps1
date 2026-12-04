@@ -16,9 +16,16 @@ function Invoke-Checked([string]$What, [scriptblock]$Command) {
 
 Invoke-Checked 'FFmpeg SDK' { powershell -NoProfile -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1 }
 Invoke-Checked 'Third-party notices' { node scripts\third-party-notices.mjs }
+# The compiler writes source paths into the program. Keep the name of the Windows account out of them.
+$cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
+$env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$cargoHome=cargo", "--remap-path-prefix=$root=luhave" -join [char]0x1f
 Invoke-Checked 'App and installer' { & .\ui\node_modules\.bin\tauri.cmd build --config packaging\release.conf.json }
 
 $release = Join-Path $root 'target\release'
+$exe = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes((Join-Path $release 'luhave.exe')))
+if ($exe.IndexOf($env:USERPROFILE, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+    throw 'luhave.exe contains the path of your user folder'
+}
 $setup = Get-ChildItem (Join-Path $release 'bundle\nsis') -Filter 'Luhave_*_x64-setup.exe' |
     Sort-Object LastWriteTime | Select-Object -Last 1
 if (-not $setup) { throw 'the installer was not created' }
