@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { hotkeys } from "./hotkeys.svelte";
+
   // Click, then press a key combination. Escape cancels; Backspace/Delete clears.
   let {
     value,
@@ -7,6 +9,7 @@
   }: { value: string | null; invalid?: boolean; onchange: (v: string | null) => void } = $props();
 
   let recording = $state(false);
+  let unusable = $state(false);
 
   const CODE_MAP: Record<string, string> = {
     Space: "Space", Tab: "Tab", Enter: "Enter", Insert: "Insert", Home: "Home", End: "End",
@@ -14,10 +17,14 @@
     ArrowRight: "Right", PrintScreen: "PrintScreen", ScrollLock: "ScrollLock", Pause: "Pause",
     Minus: "Minus", Equal: "Equal", BracketLeft: "BracketLeft", BracketRight: "BracketRight",
     Backslash: "Backslash", Semicolon: "Semicolon", Quote: "Quote", Comma: "Comma", Period: "Period",
-    Slash: "Slash", Backquote: "Backquote", NumpadAdd: "NumpadAdd", NumpadSubtract: "NumpadSubtract",
+    Slash: "Slash", Backquote: "Backquote", IntlBackslash: "IntlBackslash", IntlRo: "IntlRo", IntlYen: "IntlYen",
+    NumpadComma: "NumpadComma", NumpadAdd: "NumpadAdd", NumpadSubtract: "NumpadSubtract",
     NumpadMultiply: "NumpadMultiply", NumpadDivide: "NumpadDivide", NumpadDecimal: "NumpadDecimal",
   };
 
+  const MODIFIERS = ["Control", "Alt", "AltGraph", "Shift", "Meta"];
+
+  // By place, not by what is printed there; the label comes from the keyboard layout.
   function keyName(e: KeyboardEvent): string | null {
     const c = e.code;
     if (/^Key[A-Z]$/.test(c)) return c.slice(3);
@@ -41,7 +48,10 @@
       return;
     }
     const key = keyName(e);
-    if (!key) return; // modifier alone or unsupported key: keep waiting
+    if (!key) {
+      unusable = !MODIFIERS.includes(e.key);
+      return;
+    }
     const parts: string[] = [];
     if (e.ctrlKey) parts.push("Ctrl");
     if (e.altKey) parts.push("Alt");
@@ -57,14 +67,14 @@
   class="input hotkey"
   class:recording
   class:invalid
-  onclick={() => (recording = !recording)}
+  onclick={() => ((recording = !recording), (unusable = false))}
   onblur={() => (recording = false)}
   {onkeydown}
 >
   {#if recording}
-    <span class="faint">Press keys… (Esc cancels, Backspace clears)</span>
+    <span class="faint">{unusable ? "This key cannot be used, try another" : "Press keys… (Esc cancels, Backspace clears)"}</span>
   {:else if value}
-    {#each value.split("+") as k, i (i)}<kbd>{k}</kbd>{/each}
+    {#each hotkeys.keys(value) as k, i (i)}<kbd>{k}</kbd>{/each}
   {:else}
     <span class="faint">Not set</span>
   {/if}

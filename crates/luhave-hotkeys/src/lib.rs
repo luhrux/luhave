@@ -12,12 +12,12 @@ use luhave_settings::Hotkey;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
-pub use linux::{HotkeyService, Manager};
+pub use linux::{HotkeyService, Manager, key_labels};
 
 #[cfg(windows)]
 mod windows_impl;
 #[cfg(windows)]
-pub use windows_impl::{HotkeyService, feedback_sound};
+pub use windows_impl::{HotkeyService, feedback_sound, key_labels};
 
 /// Outcome of registering one binding.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,15 +51,65 @@ pub struct Binding {
 /// Outcome per action.
 pub type Results = Vec<(&'static str, Registration)>;
 
-/// Windows virtual-key code for a canonical key name (see `luhave_settings::hotkey`).
-#[cfg(windows)]
-pub fn virtual_key(key: &str) -> Option<u32> {
+/// Keys whose meaning depends on the keyboard layout: letters and signs, and their scan codes.
+const TYPING: [(&str, u8); 4] = [
+    ("QWERTYUIOP", 0x10),
+    ("ASDFGHJKL", 0x1e),
+    ("ZXCVBNM", 0x2c),
+    ("1234567890", 0x02),
+];
+const SIGNS: [(&str, u8); 15] = [
+    ("Minus", 0x0c),
+    ("Equal", 0x0d),
+    ("BracketLeft", 0x1a),
+    ("BracketRight", 0x1b),
+    ("Semicolon", 0x27),
+    ("Quote", 0x28),
+    ("Backquote", 0x29),
+    ("Backslash", 0x2b),
+    ("Comma", 0x33),
+    ("Period", 0x34),
+    ("Slash", 0x35),
+    ("IntlBackslash", 0x56),
+    ("IntlRo", 0x73),
+    ("IntlYen", 0x7d),
+    ("NumpadComma", 0x7e),
+];
+
+/// Scan code of a key from [`TYPING`] or [`SIGNS`].
+fn scan_code(key: &str) -> Option<u8> {
     if key.len() == 1 {
-        let c = key.as_bytes()[0];
-        if c.is_ascii_uppercase() || c.is_ascii_digit() {
-            return Some(u32::from(c)); // VK_A..VK_Z == 'A'..'Z', VK_0..VK_9 == '0'..'9'
-        }
-        return None;
+        return TYPING.iter().find_map(|(row, first)| {
+            let i = row.find(key)?;
+            Some(first + u8::try_from(i).ok()?)
+        });
+    }
+    SIGNS.iter().find(|(k, _)| *k == key).map(|(_, code)| *code)
+}
+
+/// What is printed on the keys that are not the same on every keyboard. Digits stay digits: where
+/// they need Shift, they are printed there, too.
+fn labels(printed: impl Fn(u8) -> Option<char>) -> std::collections::HashMap<String, String> {
+    let letters = TYPING[..3].iter().flat_map(|(row, _)| row.chars());
+    letters
+        .map(String::from)
+        .chain(SIGNS.iter().map(|(k, _)| (*k).to_owned()))
+        .filter_map(|key| {
+            let c = printed(scan_code(&key)?).filter(|c| !c.is_control() && !c.is_whitespace())?;
+            // `ß` would become two letters.
+            let mut upper = c.to_uppercase();
+            let c = upper.next().filter(|_| upper.next().is_none()).unwrap_or(c);
+            Some((key, c.to_string()))
+        })
+        .collect()
+}
+
+/// Windows virtual-key code for a canonical key name (see `luhave_settings::hotkey`).
+/// `from_scan_code` knows the keyboard layout.
+#[cfg(windows)]
+fn virtual_key(key: &str, from_scan_code: impl Fn(u8) -> Option<u32>) -> Option<u32> {
+    if let Some(code) = scan_code(key) {
+        return from_scan_code(code);
     }
     if let Some(n) = key.strip_prefix('F').and_then(|n| n.parse::<u32>().ok())
         && (1..=24).contains(&n)
@@ -96,19 +146,37 @@ pub fn virtual_key(key: &str) -> Option<u32> {
         "NumpadSubtract" => 0x6D,
         "NumpadDecimal" => 0x6E,
         "NumpadDivide" => 0x6F,
-        "Semicolon" => 0xBA,
-        "Equal" => 0xBB,
-        "Comma" => 0xBC,
-        "Minus" => 0xBD,
-        "Period" => 0xBE,
-        "Slash" => 0xBF,
-        "Backquote" => 0xC0,
-        "BracketLeft" => 0xDB,
-        "Backslash" => 0xDC,
-        "BracketRight" => 0xDD,
-        "Quote" => 0xDE,
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod label_tests {
+    use super::*;
+
+    #[test]
+    fn labels_are_what_is_printed() {
+        // Some keys of a French keyboard, and what cannot be shown.
+        let l = labels(|code| match code {
+            0x10 => Some('a'),
+            0x56 => Some('<'),
+            0x28 => Some('ù'),
+            0x0c => Some('ß'),
+            0x73 => Some('\0'),
+            _ => None,
+        });
+        let mut l: Vec<_> = l.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+        l.sort_unstable();
+        assert_eq!(
+            l,
+            [
+                ("IntlBackslash", "<"),
+                ("Minus", "ß"),
+                ("Q", "A"),
+                ("Quote", "Ù")
+            ]
+        );
+    }
 }
 
 #[cfg(all(test, windows))]
@@ -118,6 +186,8 @@ mod tests {
 
     #[test]
     fn every_key_the_settings_accept_maps_to_a_virtual_key() {
+        // Scan codes instead of the keys of some layout.
+        let virtual_key = |k: &str| virtual_key(k, |code| Some(0x1000 + u32::from(code)));
         for c in ('A'..='Z').chain('0'..='9') {
             assert!(virtual_key(&c.to_string()).is_some(), "{c}");
         }
@@ -128,7 +198,7 @@ mod tests {
             assert!(virtual_key(k).is_some(), "{k}");
         }
         assert_eq!(virtual_key("F10"), Some(0x79));
-        assert_eq!(virtual_key("A"), Some(0x41));
+        assert_eq!(virtual_key("A"), Some(0x101e));
         assert_eq!(virtual_key("Numpad5"), Some(0x65));
         assert_eq!(virtual_key("Bogus"), None);
     }

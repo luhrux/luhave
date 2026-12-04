@@ -12,6 +12,11 @@ use std::sync::Arc;
 
 use crate::{Binding, HotkeyError, Registration, Results};
 
+/// What is printed on the keys whose names in the settings are those of a US keyboard.
+pub fn key_labels() -> std::collections::HashMap<String, String> {
+    keys::Layout::current().labels()
+}
+
 /// Who decides about the keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Manager {

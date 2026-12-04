@@ -1,5 +1,6 @@
 //! Global hotkeys: registers the bindings from settings and dispatches presses.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use luhave_hotkeys::{Binding, HotkeyService, Registration};
@@ -56,6 +57,8 @@ pub struct HotkeysUiState {
     desktop_settings: bool,
     /// How to start Luhave, for shortcuts that run a command.
     command: String,
+    /// What is printed on keys, by their names in the settings.
+    labels: HashMap<String, String>,
     list: Vec<HotkeyStatus>,
 }
 
@@ -82,15 +85,6 @@ pub fn init(app: &AppHandle) {
     });
 }
 
-#[cfg(windows)]
-fn start(app: &AppHandle) -> Result<HotkeyService, luhave_hotkeys::HotkeyError> {
-    let app = app.clone();
-    HotkeyService::start(move |action| {
-        dispatch(&app, action);
-    })
-}
-
-#[cfg(target_os = "linux")]
 fn start(app: &AppHandle) -> Result<HotkeyService, luhave_hotkeys::HotkeyError> {
     let (pressed, changed) = (app.clone(), app.clone());
     HotkeyService::start(
@@ -239,6 +233,11 @@ fn command() -> String {
 
 fn publish(app: &AppHandle, manager: KeyManager, desktop_settings: bool, list: Vec<HotkeyStatus>) {
     let state = HotkeysUiState {
+        // The desktop has its own words for keys.
+        labels: match manager {
+            KeyManager::Desktop => HashMap::new(),
+            _ => luhave_hotkeys::key_labels(),
+        },
         manager,
         desktop_settings,
         command: command(),

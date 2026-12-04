@@ -170,9 +170,9 @@
       <h2>No screenshots yet</h2>
       <p class="muted">
         {#if shortcut?.state === "active"}
-          Press <span class="mono">{shortcut.binding}</span> in a game to save a picture of what you record.
+          Press <span class="mono">{hotkeys.text(shortcut.binding)}</span> in a game to save a picture of what you record.
         {:else if shortcut?.state === "in_use"}
-          The shortcut <span class="mono">{shortcut.binding}</span> is used by another program. Choose a different one in Settings.
+          The shortcut <span class="mono">{hotkeys.text(shortcut.binding)}</span> is used by another program. Choose a different one in Settings.
         {:else}
           Set a screenshot shortcut in Settings to use it inside games.
         {/if}

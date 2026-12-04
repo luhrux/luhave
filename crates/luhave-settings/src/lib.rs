@@ -657,7 +657,7 @@ impl Settings {
                         out.push(issue(
                             format!("hotkeys.{action}"),
                             format!(
-                                "{h} is already used by \u{201c}{}\u{201d}",
+                                "This shortcut is already used by \u{201c}{}\u{201d}",
                                 Hotkeys::label(other)
                             ),
                         ));

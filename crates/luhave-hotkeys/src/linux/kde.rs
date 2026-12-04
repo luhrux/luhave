@@ -7,6 +7,7 @@ use luhave_settings::Hotkey;
 use zbus::blocking::{Connection, Proxy};
 use zbus::zvariant::OwnedObjectPath;
 
+use super::keys::{Layout, character};
 use crate::{Binding, Registration, Results};
 
 const SERVICE: &str = "org.kde.kglobalaccel";
@@ -86,13 +87,14 @@ impl Accel {
     }
 
     pub fn set(&self, bindings: Vec<Binding>) -> Results {
+        let layout = Layout::current();
         let mut registered = self.registered();
         // All first, so that two can swap their keys.
         self.release(std::mem::take(&mut registered));
         bindings
             .into_iter()
             .map(|b| {
-                let result = self.add(&b);
+                let result = self.add(&b, &layout);
                 tracing::info!(action = b.action, hotkey = %b.hotkey, ?result, "hotkey registration");
                 registered.push((b.action, b.description));
                 (b.action, result)
@@ -100,8 +102,8 @@ impl Accel {
             .collect()
     }
 
-    fn add(&self, b: &Binding) -> Registration {
-        let Some(key) = qt_key(&b.hotkey) else {
+    fn add(&self, b: &Binding, layout: &Layout) -> Registration {
+        let Some(key) = qt_key(&b.hotkey, layout.symbol(&b.hotkey.key)) else {
             return Registration::Failed(format!("the key {} is not supported", b.hotkey.key));
         };
         let id = id(b.action, b.description);
@@ -125,11 +127,26 @@ impl Drop for Accel {
     }
 }
 
-/// Qt's number for a key with its modifiers.
-fn qt_key(h: &Hotkey) -> Option<i32> {
+/// Qt's number for what is printed on a key. KDE knows keys by that, not by their place. Not for
+/// other alphabets: there KDE uses the Latin letters of the key.
+fn qt_symbol(symbol: u32) -> Option<i32> {
+    if let 0xfe50..=0xfe5b = symbol {
+        // Accents that wait for a letter, in the same order
+        return i32::try_from(0x0100_1250 + symbol - 0xfe50).ok();
+    }
+    let c = character(symbol).filter(|c| *c <= '\u{24f}')?;
+    let mut upper = c.to_uppercase();
+    let c = upper.next().filter(|_| upper.next().is_none()).unwrap_or(c);
+    i32::try_from(u32::from(c)).ok()
+}
+
+/// Qt's number for a key with its modifiers. `symbol` is what the keyboard layout has on the key.
+fn qt_key(h: &Hotkey, symbol: Option<u32>) -> Option<i32> {
     const SPECIAL: i32 = 0x0100_0000;
     let k = h.key.as_str();
-    let key = if k.len() == 1 {
+    let key = if let Some(key) = symbol.and_then(qt_symbol).filter(|_| k != "NumpadComma") {
+        key
+    } else if k.len() == 1 {
         i32::from(k.as_bytes()[0]) // like the letter or digit itself
     } else if let Some(n) = k.strip_prefix('F').and_then(|n| n.parse::<i32>().ok()) {
         SPECIAL + 0x2f + n
@@ -141,6 +158,7 @@ fn qt_key(h: &Hotkey) -> Option<i32> {
             "Multiply" => '*',
             "Divide" => '/',
             "Decimal" => '.',
+            "Comma" => ',',
             digit => digit.chars().next()?,
         };
         KEYPAD | i32::from(u8::try_from(c).ok()?)
@@ -158,6 +176,9 @@ fn qt_key(h: &Hotkey) -> Option<i32> {
             "Backslash" => 0x5c,
             "BracketRight" => 0x5d,
             "Backquote" => 0x60,
+            "IntlBackslash" => 0x3c,
+            "IntlRo" => 0x5c,
+            "IntlYen" => 0xa5,
             _ => {
                 SPECIAL
                     + match k {
@@ -203,12 +224,20 @@ mod tests {
 
     #[test]
     fn qt_numbers() {
-        let q = |s: &str| qt_key(&s.parse().expect(s)).expect(s);
+        let q = |s: &str| qt_key(&s.parse().expect(s), None).expect(s);
         assert_eq!(q("Alt+F10"), 0x0900_0039);
         assert_eq!(q("Ctrl+Shift+A"), 0x0600_0041);
         assert_eq!(q("F24"), 0x0100_0047);
         assert_eq!(q("PrintScreen"), 0x0100_0009);
         assert_eq!(q("Ctrl+Numpad5"), 0x2400_0035);
+        // On a French keyboard
+        let f = |s: &str, symbol| qt_key(&s.parse().expect(s), Some(symbol)).expect(s);
+        assert_eq!(f("Alt+IntlBackslash", 0x3c), 0x0800_003c);
+        assert_eq!(f("Alt+Q", 0x61), 0x0800_0041);
+        assert_eq!(f("Alt+Quote", 0xf9), 0x0800_00d9);
+        assert_eq!(f("Alt+BracketLeft", 0xfe52), 0x0900_1252);
+        // On a Russian one
+        assert_eq!(f("Alt+Q", 0x6ca), 0x0800_0051);
         for k in NAMED_KEYS {
             q(&format!("Ctrl+{k}"));
         }

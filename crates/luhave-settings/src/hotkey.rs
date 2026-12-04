@@ -17,7 +17,9 @@ pub struct Modifiers {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Hotkey {
     pub modifiers: Modifiers,
-    /// Canonical key name: `A`-`Z`, `0`-`9`, `F1`-`F24`, or a named key (see [`NAMED_KEYS`]).
+    /// Canonical key name: `A`-`Z`, `0`-`9`, `F1`-`F24`, or a named key (see [`NAMED_KEYS`]). Names of
+    /// letters, digits and signs stand for the place they have on a US keyboard, whatever is printed
+    /// on the key there: `Q` is the key labelled A on a French one.
     pub key: String,
 }
 
@@ -66,6 +68,12 @@ pub const NAMED_KEYS: &[&str] = &[
     "Period",
     "Slash",
     "Backquote",
+    // Between left Shift and Z; not on US keyboards.
+    "IntlBackslash",
+    // Brazil and Japan.
+    "IntlRo",
+    "IntlYen",
+    "NumpadComma",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

@@ -16,7 +16,7 @@ tracing = "0.1.44"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 luhave-core = { path = "../luhave-core" }
-x11rb = "0.13"
+x11rb = { version = "0.13", features = ["xkb"] }
 zbus = "5.19.0"
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]

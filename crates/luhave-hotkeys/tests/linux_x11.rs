@@ -87,3 +87,41 @@ fn keys_fire_once_whatever_the_locks_are() {
     keys(&[ALT, F10], short);
     assert!(got().is_empty());
 }
+
+/// Presses Alt with the keys labelled < and A on a French keyboard. On KDE, `LUHAVE_PRESS_ON` is the X
+/// server that KWin runs in: `LUHAVE_FRENCH_TESTS=1`.
+#[test]
+fn french_keys() {
+    if std::env::var_os("LUHAVE_FRENCH_TESTS").is_none() {
+        return;
+    }
+    let (tx, rx) = channel();
+    let s = HotkeyService::start(
+        move |action: &str| tx.send(action.to_owned()).unwrap(),
+        || {},
+    )
+    .unwrap();
+    let r = s
+        .set_bindings(vec![
+            binding("save_replay", "Alt+IntlBackslash"),
+            binding("open_app", "Alt+Q"),
+        ])
+        .unwrap();
+    assert!(r.iter().all(|r| r.1 == Registration::Active), "{r:?}");
+    let on = std::env::var("LUHAVE_PRESS_ON").ok();
+    let (conn, _) = x11rb::connect(on.as_deref()).unwrap();
+    for (code, action) in [(94, "save_replay"), (24, "open_app"), (38, "")] {
+        for (kind, code) in [
+            (KEY_PRESS_EVENT, 64),
+            (KEY_PRESS_EVENT, code),
+            (KEY_RELEASE_EVENT, code),
+            (KEY_RELEASE_EVENT, 64),
+        ] {
+            conn.xtest_fake_input(kind, code, 0, 0, 0, 0, 0).unwrap();
+            conn.flush().unwrap();
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(rx.try_iter().collect::<String>(), action, "key {code}");
+    }
+}

@@ -13,8 +13,8 @@ fn hk(s: &str) -> Hotkey {
 
 #[test]
 fn second_owner_of_a_combination_is_reported_in_use() {
-    let a = HotkeyService::start(|_| {}).unwrap();
-    let b = HotkeyService::start(|_| {}).unwrap();
+    let a = HotkeyService::start(|_| {}, || {}).unwrap();
+    let b = HotkeyService::start(|_| {}, || {}).unwrap();
     let combo = "Ctrl+Alt+Shift+F23";
     let ra = a
         .set_bindings(vec![Binding {
@@ -54,9 +54,12 @@ fn injected_keypress_fires_the_hotkey() {
     use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
     let (tx, rx) = channel();
-    let svc = HotkeyService::start(move |action| {
-        let _ = tx.send(action);
-    })
+    let svc = HotkeyService::start(
+        move |action| {
+            let _ = tx.send(action);
+        },
+        || {},
+    )
     .unwrap();
     let r = svc
         .set_bindings(vec![Binding {

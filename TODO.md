@@ -150,6 +150,8 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [x] PipeWire (Linux): computer sound, microphone, device choice. In sync within 30 ms in the tests
 - [ ] Linux: only the game's sound; PulseAudio without PipeWire
 - [x] Hotkey parsing, canonical form, in-app conflict detection, capture UI, reset to defaults
+- [x] Shortcuts by place on the keyboard, shown as printed there (`key_labels`). Tested with key presses on X11 (French,
+      German, three layouts), KDE (French) and Windows (French). Not tested: changing the layout while Luhave runs on Windows
 - [x] Windows global hotkeys (`luhave-hotkeys`): RegisterHotKey on a message-loop thread, MOD_NOREPEAT,
       per-action status (Active / Used by another app / Not available yet) shown in Settings,
       re-registered on every settings save; optional confirmation sound

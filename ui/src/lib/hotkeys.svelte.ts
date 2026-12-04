@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { api, HOTKEYS_STATE_EVENT, type HotkeyStatus, type HotkeysState } from "./api";
 
 class HotkeysStore {
-  state = $state<HotkeysState>({ manager: "luhave", desktop_settings: false, command: "", list: [] });
+  state = $state<HotkeysState>({ manager: "luhave", desktop_settings: false, command: "", labels: {}, list: [] });
   #started = false;
 
   async start() {
@@ -15,6 +15,15 @@ class HotkeysStore {
     } catch {
       /* updated by the next event */
     }
+  }
+
+  /** The keys of a shortcut as they are printed on this keyboard. */
+  keys(binding: string): string[] {
+    return binding.split("+").map((k) => this.state.labels[k] ?? k);
+  }
+
+  text(binding: string | null | undefined): string | null {
+    return binding ? this.keys(binding).join("+") : null;
   }
 
   of(action: string): HotkeyStatus | undefined {

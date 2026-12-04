@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Settings } from "../lib/api";
   import { app } from "../lib/state.svelte";
+  import { hotkeys } from "../lib/hotkeys.svelte";
   import { formatBytes, formatSeconds, peakKbps, rcSummary, videoSummary } from "../lib/format";
   import PageHeader from "../lib/PageHeader.svelte";
   import ProfileList from "../lib/ProfileList.svelte";
@@ -90,7 +91,7 @@
     </div>
     {#if app.issueFor("replay.duration_secs")}<p class="field-error">{app.issueFor("replay.duration_secs")}</p>{/if}
     <div class="setting">
-      <div class="label"><span>Short clips</span><span class="hint">How much the shortcut for short clips saves ({s.hotkeys.save_short_replay ?? "not set"}).</span></div>
+      <div class="label"><span>Short clips</span><span class="hint">How much the shortcut for short clips saves ({hotkeys.text(s.hotkeys.save_short_replay) ?? "not set"}).</span></div>
       <div class="row">
         <input class="input num" class:invalid={!!app.issueFor("replay.short_secs")} type="number" min="5" max="1800" aria-label="Short clip length" bind:value={s.replay.short_secs} oninput={() => app.scheduleSave()} />
         <span class="muted">s</span>

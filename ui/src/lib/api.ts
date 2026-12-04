@@ -348,6 +348,8 @@ export interface HotkeysState {
   manager: "luhave" | "xwayland" | "desktop";
   desktop_settings: boolean;
   command: string;
+  /** What is printed on keys, by their names in the settings (places on a US keyboard). */
+  labels: Record<string, string>;
   list: HotkeyStatus[];
 }
 

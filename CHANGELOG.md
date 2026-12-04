@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+### Fixed
+- Shortcuts follow the keyboard layout. Keys that US keyboards do not have, such as `<` next to the left Shift key, can
+  be used. On French, German and other layouts, Luhave listened to another key than the one that was pressed in
+  Settings (A was taken for Q on a French keyboard). Settings now shows what is printed on the keys, and notices when
+  the layout is changed. If you had set a letter or sign, check it in Settings → Hotkeys.
+- Settings says so if a key cannot be used, instead of doing nothing.
+
 ## [0.1.6] - 2026-12-04 (early test version, the first for Linux)
 ### Added
 - **Linux**, as one file (AppImage): recording, instant replay, computer sound and microphone, screenshots, the clip

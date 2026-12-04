@@ -392,6 +392,11 @@ Audio sources (game/process loopback, system loopback, mic) — one thread each
 
 ### 2.8 Global hotkeys
 
+- The settings name letters and signs by their place on a US keyboard (`Q` is the key labelled A on a French one), as
+  the web view reports them (`KeyboardEvent.code`). `luhave-hotkeys` turns places into what each system wants: virtual
+  keys of the layout in front on Windows (checked every second, because Windows tells only windows about changes), key
+  codes on X11, and characters of the layout on KDE, asked from X11/Xwayland when the shortcuts are set. `key_labels`
+  gives the window what is printed on the keys.
 - Windows: `RegisterHotKey` on a dedicated message-loop thread. It works while games
   have focus, including raw-input games. Conflict detection: registration failure
   means another app owns the hotkey, which is reported to the user.
