@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.2.2] - 2026-12-07 (early test version)
 ### Added
 - **Customize the look** (Settings → Customize look): your own colours for the dark and the light theme, any
   installed font, text size from 80 to 130 %, square or round corners. Save your look as a theme file to share it, or
