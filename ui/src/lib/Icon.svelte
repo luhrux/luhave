@@ -21,6 +21,7 @@
     fullscreen: "M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5",
     trim: "M6 4v16 M18 4v16 M6 12h12 M3 4h3 M3 20h3 M18 4h3 M18 20h3",
     info: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 11v5 M12 7.5h.01",
+    check: "M5 12.5l4.5 4.5L19 7",
   } as const;
 
   export type IconName = keyof typeof paths;

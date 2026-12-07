@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+### Added
+- **Select several clips** on the Clips page: click "Select" (or Ctrl+click a clip, Shift+click for a range,
+  Ctrl+A for all) and then mark them as favorites or move them to the Recycle Bin together. Only clips on screen are
+  selected, so a filter never hides a selected clip. If one clip fails, the others are still done and the page says
+  which one failed.
+
 ## [0.2.0] - 2026-12-07 (early test version)
 ### Added
 - **Share links**: "Share link" on a clip makes a link that anyone can open in the browser and watch, without

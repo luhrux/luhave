@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, errorMessage, type Clip, type ClipKind, type ClipSort } from "../lib/api";
+  import { api, errorMessage, type BatchResult, type Clip, type ClipKind, type ClipSort } from "../lib/api";
   import { app } from "../lib/state.svelte";
   import { formatBytes, formatDate, formatDuration } from "../lib/format";
   import PageHeader from "../lib/PageHeader.svelte";
@@ -49,6 +49,9 @@
       if (id !== requestId) return; // a newer query superseded this one
       items = append ? [...items, ...page.items] : page.items;
       total = page.total;
+      // Only clips on screen stay selected, so an action never touches a clip you cannot see.
+      const shown = new Set(items.map((c) => c.id));
+      selected = new Set([...selected].filter((id) => shown.has(id)));
       error = null;
     } catch (e) {
       if (id === requestId) error = errorMessage(e);
@@ -83,10 +86,94 @@
     };
   });
 
+  // Selecting several clips: click "Select", or Ctrl+click a clip. Shift+click selects a range.
+  let selecting = $state(false);
+  let selected = $state(new Set<number>());
+  let lastClicked: number | null = null;
+  let busy = $state(false);
+  let confirmDelete = $state(false);
+  let batchErrors = $state<string[]>([]);
+
+  const selectedClips = $derived(items.filter((c) => selected.has(c.id)));
+  const allFavorite = $derived(selectedClips.length > 0 && selectedClips.every((c) => c.favorite));
+  const recycleBin = $derived(app.linux ? "Trash" : "Recycle Bin");
+
+  function stopSelecting() {
+    selecting = false;
+    selected = new Set();
+    confirmDelete = false;
+    lastClicked = null;
+  }
+
+  function toggle(id: number, range: boolean) {
+    const next = new Set(selected);
+    const at = items.findIndex((c) => c.id === id);
+    const from = lastClicked === null ? -1 : items.findIndex((c) => c.id === lastClicked);
+    if (range && from >= 0 && at >= 0) {
+      const [a, b] = from < at ? [from, at] : [at, from];
+      for (const c of items.slice(a, b + 1)) next.add(c.id);
+    } else if (next.has(id)) {
+      next.delete(id);
+    } else {
+      next.add(id);
+    }
+    lastClicked = id;
+    selected = next;
+    confirmDelete = false;
+  }
+
+  function clickClip(e: MouseEvent, id: number) {
+    if (!selecting && (e.ctrlKey || e.metaKey || e.shiftKey)) {
+      selecting = true;
+      batchErrors = [];
+    }
+    if (selecting) toggle(id, e.shiftKey);
+    else app.openClipId = id;
+  }
+
+  function selectAll() {
+    selected = selectedClips.length === items.length ? new Set() : new Set(items.map((c) => c.id));
+    confirmDelete = false;
+  }
+
+  async function run(action: (ids: number[]) => Promise<BatchResult>, after?: () => void) {
+    if (busy || selectedClips.length === 0) return;
+    busy = true;
+    batchErrors = [];
+    try {
+      const r = await action(selectedClips.map((c) => c.id));
+      batchErrors = r.errors;
+      if (r.errors.length === 0) after?.();
+    } catch (e) {
+      batchErrors = [errorMessage(e)];
+    } finally {
+      busy = false;
+      confirmDelete = false;
+    }
+  }
+
+  const setFavorite = () => run((ids) => api.setClipsFavorite(ids, !allFavorite));
+  const remove = () => run((ids) => api.deleteClips(ids), stopSelecting);
+
+  function onkeydown(e: KeyboardEvent) {
+    if (app.openClipId !== null || !selecting) return;
+    if (e.target instanceof HTMLElement && e.target.matches("input, select, textarea")) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (confirmDelete) confirmDelete = false;
+      else stopSelecting();
+    } else if (e.key === "a" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      selected = new Set(items.map((c) => c.id));
+    }
+  }
+
   const gridMin = $derived(
     { small: 180, medium: 240, large: 320 }[app.settings?.appearance.clip_grid_size ?? "medium"],
   );
 </script>
+
+<svelte:window {onkeydown} />
 
 {#if app.openClipId !== null}
   <Player clipId={app.openClipId} onclose={() => (app.openClipId = null)} onopen={(id) => (app.openClipId = id)} />
@@ -121,7 +208,36 @@
     <input type="checkbox" class="switch" bind:checked={favoritesOnly} />
     <span>Favorites</span>
   </label>
+  {#if items.length > 0 && !selecting}
+    <button class="btn" onclick={() => { selecting = true; batchErrors = []; }}><Icon name="check" size={16} /> Select</button>
+  {/if}
 </div>
+
+{#if selecting}
+  <div class="selectbar" role="toolbar" aria-label="Selected clips">
+    <span class="count">{selectedClips.length === 0 ? "Click clips to select them" : selectedClips.length === 1 ? "1 clip selected" : `${selectedClips.length} clips selected`}</span>
+    <button class="btn" onclick={selectAll}>{selectedClips.length === items.length ? "Select none" : "Select all"}</button>
+    <span class="grow"></span>
+    <button class="btn" disabled={busy || selectedClips.length === 0} onclick={setFavorite}>
+      <Icon name="star" size={16} /> {allFavorite ? "Remove favorite" : "Favorite"}
+    </button>
+    <button class="btn danger" disabled={busy || selectedClips.length === 0} onclick={() => (confirmDelete = true)}>Delete</button>
+    <button class="btn" onclick={stopSelecting}>Done</button>
+  </div>
+  {#if confirmDelete && selectedClips.length > 0}
+    <div class="notice warn confirm" role="alertdialog" aria-label="Delete clips">
+      <span class="grow">Move {selectedClips.length === 1 ? `“${selectedClips[0]?.title}”` : `${selectedClips.length} clips`} to the {recycleBin}?</span>
+      <button class="btn" onclick={() => (confirmDelete = false)}>Cancel</button>
+      <button class="btn danger" disabled={busy} onclick={remove}>{busy ? "Deleting…" : `Move to ${recycleBin}`}</button>
+    </div>
+  {/if}
+{/if}
+{#if batchErrors.length > 0}
+  <div class="field-error batch-errors" role="alert">
+    {#each batchErrors.slice(0, 3) as e}<p>{e}</p>{/each}
+    {#if batchErrors.length > 3}<p>…and {batchErrors.length - 3} more.</p>{/if}
+  </div>
+{/if}
 
 {#if error}
   <p class="field-error">{error}</p>
@@ -137,8 +253,14 @@
 {:else}
   <div class="grid" style="--min: {gridMin}px">
     {#each items as clip (clip.id)}
-      <button class="clip" onclick={() => (app.openClipId = clip.id)}>
+      <button
+        class="clip"
+        class:selected={selected.has(clip.id)}
+        aria-pressed={selecting ? selected.has(clip.id) : undefined}
+        onclick={(e) => clickClip(e, clip.id)}
+      >
         <div class="thumb">
+          {#if selecting}<span class="tick" class:on={selected.has(clip.id)}>{#if selected.has(clip.id)}<Icon name="check" size={14} />{/if}</span>{/if}
           {#if clip.thumbnail_path}<img src={convertFileSrc(clip.thumbnail_path)} alt="" loading="lazy" decoding="async" />{/if}
           <span class="duration">{formatDuration(clip.duration_ms)}</span>
           {#if clip.favorite}<span class="fav-mark"><Icon name="star" size={14} /></span>{/if}
@@ -215,6 +337,57 @@
   .clip:focus-visible {
     border-color: var(--accent);
     outline: none;
+  }
+  .clip.selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  }
+  .tick {
+    position: absolute;
+    right: 6px;
+    top: 6px;
+    z-index: 1;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 2px solid #fff;
+    background: rgb(0 0 0 / 0.35);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .tick.on {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  .selectbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    align-items: center;
+    padding: var(--space-2) var(--space-3);
+    margin-bottom: var(--space-3);
+    border-radius: var(--radius-m);
+    border: 1px solid var(--accent);
+    background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+  .count {
+    font-weight: 600;
+  }
+  .grow {
+    flex: 1;
+  }
+  .confirm {
+    align-items: center;
+    margin-bottom: var(--space-3);
+  }
+  .batch-errors {
+    margin-bottom: var(--space-3);
   }
   .thumb img {
     width: 100%;

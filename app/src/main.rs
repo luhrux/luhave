@@ -154,6 +154,8 @@ fn run() -> Result<(), String> {
             clips::set_clip_favorite,
             clips::rename_clip,
             clips::delete_clip,
+            clips::delete_clips,
+            clips::set_clips_favorite,
             clips::reveal_clip,
             clips::trim_clip,
             source::capture_sources,

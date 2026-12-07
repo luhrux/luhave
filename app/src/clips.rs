@@ -101,22 +101,86 @@ pub async fn rename_clip(app: AppHandle, id: i64, title: String) -> Result<Clip,
 #[tauri::command]
 pub async fn delete_clip(app: AppHandle, id: i64) -> Result<(), String> {
     blocking(move || {
-        let clip = find(&app, id)?;
-        if clip.path.is_file() {
-            luhave_core::trash::move_to_trash(&clip.path)
-                .map_err(|e| format!("The clip was not deleted: {e}"))?;
-        }
-        app.state::<AppState>()
-            .library()?
-            .remove_clip(id)
-            .map_err(|e| e.to_string())?;
-        if let Some(t) = clip.thumbnail_path {
-            let _ = std::fs::remove_file(t); // cache file, regenerated on demand
-        }
-        tracing::info!(file = %clip.path.display(), "clip moved to the Recycle Bin");
+        delete_one(&app, id)?;
         let _ = app.emit(LIBRARY_CHANGED_EVENT, ());
         Ok(())
     })
+    .await
+}
+
+/// Move a clip's file to the Recycle Bin and take it out of the library.
+fn delete_one(app: &AppHandle, id: i64) -> Result<(), String> {
+    let clip = find(app, id)?;
+    if clip.path.is_file() {
+        luhave_core::trash::move_to_trash(&clip.path)
+            .map_err(|e| format!("“{}” was not deleted: {e}", clip.title))?;
+    }
+    app.state::<AppState>()
+        .library()?
+        .remove_clip(id)
+        .map_err(|e| e.to_string())?;
+    if let Some(t) = clip.thumbnail_path {
+        let _ = std::fs::remove_file(t); // cache file, regenerated on demand
+    }
+    tracing::info!(file = %clip.path.display(), "clip moved to the Recycle Bin");
+    Ok(())
+}
+
+/// How a change to several clips went.
+#[derive(Serialize)]
+pub struct BatchResult {
+    done: usize,
+    /// One message per clip that could not be changed.
+    errors: Vec<String>,
+}
+
+/// The most clips one selection may change at once (the UI loads at most this many).
+const MAX_BATCH: usize = 5000;
+
+fn batch(
+    app: AppHandle,
+    ids: Vec<i64>,
+    each: impl Fn(&AppHandle, i64) -> Result<(), String> + Send + 'static,
+) -> impl FnOnce() -> Result<BatchResult, String> + Send + 'static {
+    move || {
+        if ids.len() > MAX_BATCH {
+            return Err(format!("Select at most {MAX_BATCH} clips at once."));
+        }
+        let mut result = BatchResult {
+            done: 0,
+            errors: Vec::new(),
+        };
+        for id in ids {
+            match each(&app, id) {
+                Ok(()) => result.done += 1,
+                Err(e) => result.errors.push(e),
+            }
+        }
+        // One refresh for all of them.
+        let _ = app.emit(LIBRARY_CHANGED_EVENT, ());
+        Ok(result)
+    }
+}
+
+/// Move several clips to the Recycle Bin. Goes on after a clip that fails.
+#[tauri::command]
+pub async fn delete_clips(app: AppHandle, ids: Vec<i64>) -> Result<BatchResult, String> {
+    blocking(batch(app, ids, delete_one)).await
+}
+
+/// Mark or unmark several clips as favorites.
+#[tauri::command]
+pub async fn set_clips_favorite(
+    app: AppHandle,
+    ids: Vec<i64>,
+    favorite: bool,
+) -> Result<BatchResult, String> {
+    blocking(batch(app, ids, move |app, id| {
+        app.state::<AppState>()
+            .library()?
+            .set_favorite(id, favorite)
+            .map_err(|e| e.to_string())
+    }))
     .await
 }
 

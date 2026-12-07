@@ -184,6 +184,11 @@ export interface DurationEstimate {
 export type ClipKind = "replay" | "recording" | "export";
 export type ClipSort = "newest" | "oldest" | "largest" | "longest" | "title";
 
+export interface BatchResult {
+  done: number;
+  errors: string[];
+}
+
 export interface Clip {
   id: number;
   path: string;
@@ -506,6 +511,9 @@ export const api = {
   setClipFavorite: (id: number, favorite: boolean) => invoke<Clip>("set_clip_favorite", { id, favorite }),
   renameClip: (id: number, title: string) => invoke<Clip>("rename_clip", { id, title }),
   deleteClip: (id: number) => invoke<void>("delete_clip", { id }),
+  /** Goes on after a clip that fails; `errors` has one message per failed clip. */
+  deleteClips: (ids: number[]) => invoke<BatchResult>("delete_clips", { ids }),
+  setClipsFavorite: (ids: number[], favorite: boolean) => invoke<BatchResult>("set_clips_favorite", { ids, favorite }),
   revealClip: (id: number) => invoke<void>("reveal_clip", { id }),
   trimClip: (id: number, startMs: number, endMs: number) => invoke<Clip>("trim_clip", { id, startMs, endMs }),
   /** Linux only: the desktop asks the user. */
