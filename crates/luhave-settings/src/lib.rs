@@ -137,6 +137,197 @@ pub struct Appearance {
     pub reduce_motion: bool,
     /// Show the support button in the sidebar.
     pub support_button: bool,
+    /// Own colours on top of the dark and the light theme. Unset = the theme's own.
+    pub colors_dark: ThemeColors,
+    pub colors_light: ThemeColors,
+    /// Font family name; `None` = the system's interface font.
+    pub font: Option<String>,
+    /// Text size in percent of the normal size.
+    pub text_scale: u16,
+    pub corners: Corners,
+    /// Order of the boxes on Home, by id (see [`HOME_SECTIONS`]). Ids not listed follow in the default order.
+    pub home_order: Vec<String>,
+    pub home_hidden: Vec<String>,
+    /// Order of the pages in the sidebar, by id (see [`SIDEBAR_PAGES`]).
+    pub sidebar_order: Vec<String>,
+    /// Hidden pages. Settings can never be hidden.
+    pub sidebar_hidden: Vec<String>,
+}
+
+/// The boxes on Home, in their default order.
+pub const HOME_SECTIONS: [&str; 4] = ["capture", "recent", "storage", "library"];
+/// The pages in the sidebar, in their default order.
+pub const SIDEBAR_PAGES: [&str; 6] = [
+    "home",
+    "clips",
+    "screenshots",
+    "recording",
+    "games",
+    "settings",
+];
+pub const TEXT_SCALE_RANGE: std::ops::RangeInclusive<u16> = 80..=130;
+const MAX_FONT_NAME: usize = 64;
+
+/// Own colours (`#rrggbb`) for one theme. The app derives the in-between shades from these.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ThemeColors {
+    pub background: Option<String>,
+    pub sidebar: Option<String>,
+    pub panel: Option<String>,
+    pub border: Option<String>,
+    pub text: Option<String>,
+    pub text_secondary: Option<String>,
+}
+
+impl ThemeColors {
+    fn entries(&self) -> [(&'static str, &Option<String>); 6] {
+        [
+            ("background", &self.background),
+            ("sidebar", &self.sidebar),
+            ("panel", &self.panel),
+            ("border", &self.border),
+            ("text", &self.text),
+            ("text_secondary", &self.text_secondary),
+        ]
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Corners {
+    Square,
+    #[default]
+    Normal,
+    Round,
+}
+
+/// The look of the app, as a file that can be shared (Settings → Appearance → Export theme).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ThemeFile {
+    pub luhave_theme_version: u32,
+    pub accent: String,
+    pub density: Density,
+    pub colors_dark: ThemeColors,
+    pub colors_light: ThemeColors,
+    pub font: Option<String>,
+    pub text_scale: u16,
+    pub corners: Corners,
+}
+
+impl Default for ThemeFile {
+    fn default() -> Self {
+        Self::from(&Appearance::default())
+    }
+}
+
+impl From<&Appearance> for ThemeFile {
+    fn from(a: &Appearance) -> Self {
+        Self {
+            luhave_theme_version: 1,
+            accent: a.accent.clone(),
+            density: a.density,
+            colors_dark: a.colors_dark.clone(),
+            colors_light: a.colors_light.clone(),
+            font: a.font.clone(),
+            text_scale: a.text_scale,
+            corners: a.corners,
+        }
+    }
+}
+
+impl ThemeFile {
+    pub fn to_toml(&self) -> Result<String, SettingsError> {
+        Ok(toml::to_string_pretty(self)?)
+    }
+
+    /// Parse a theme file and check its values the same way as the settings.
+    pub fn parse(text: &str) -> Result<Self, SettingsError> {
+        let theme: Self = toml::from_str(text)?;
+        let mut a = Appearance::default();
+        theme.apply_to(&mut a);
+        let mut out = Vec::new();
+        validate_appearance(&a, &mut out);
+        if out.is_empty() {
+            Ok(theme)
+        } else {
+            Err(SettingsError::Invalid(out))
+        }
+    }
+
+    pub fn apply_to(&self, a: &mut Appearance) {
+        a.accent = self.accent.clone();
+        a.density = self.density;
+        a.colors_dark = self.colors_dark.clone();
+        a.colors_light = self.colors_light.clone();
+        a.font = self.font.clone();
+        a.text_scale = self.text_scale;
+        a.corners = self.corners;
+    }
+}
+
+fn validate_appearance(a: &Appearance, out: &mut Vec<ValidationIssue>) {
+    if !is_hex_color(&a.accent) {
+        out.push(issue("appearance.accent", "Accent colour must be #rrggbb"));
+    }
+    for (theme, colors) in [
+        ("colors_dark", &a.colors_dark),
+        ("colors_light", &a.colors_light),
+    ] {
+        for (name, value) in colors.entries() {
+            if value.as_deref().is_some_and(|v| !is_hex_color(v)) {
+                out.push(issue(
+                    format!("appearance.{theme}.{name}"),
+                    "Colour must be #rrggbb",
+                ));
+            }
+        }
+    }
+    if let Some(font) = &a.font {
+        let ok = !font.trim().is_empty()
+            && font.len() <= MAX_FONT_NAME
+            && font
+                .chars()
+                .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.'));
+        if !ok {
+            out.push(issue(
+                "appearance.font",
+                format!("Font name: up to {MAX_FONT_NAME} letters, digits, spaces, - _ ."),
+            ));
+        }
+    }
+    if !TEXT_SCALE_RANGE.contains(&a.text_scale) {
+        out.push(issue(
+            "appearance.text_scale",
+            format!(
+                "Text size must be {}–{} %",
+                TEXT_SCALE_RANGE.start(),
+                TEXT_SCALE_RANGE.end()
+            ),
+        ));
+    }
+    let lists: [(&str, &Vec<String>, &[&str]); 4] = [
+        ("home_order", &a.home_order, &HOME_SECTIONS),
+        ("home_hidden", &a.home_hidden, &HOME_SECTIONS),
+        ("sidebar_order", &a.sidebar_order, &SIDEBAR_PAGES),
+        ("sidebar_hidden", &a.sidebar_hidden, &SIDEBAR_PAGES),
+    ];
+    for (name, list, known) in lists {
+        let unique: std::collections::HashSet<_> = list.iter().collect();
+        if list.len() > known.len() || unique.len() != list.len() {
+            out.push(issue(
+                format!("appearance.{name}"),
+                "Each entry may appear only once",
+            ));
+        }
+    }
+    if a.sidebar_hidden.iter().any(|p| p == "settings") {
+        out.push(issue(
+            "appearance.sidebar_hidden",
+            "Settings cannot be hidden",
+        ));
+    }
 }
 
 impl Default for Appearance {
@@ -149,6 +340,15 @@ impl Default for Appearance {
             clip_grid_size: GridSize::Medium,
             reduce_motion: false,
             support_button: true,
+            colors_dark: ThemeColors::default(),
+            colors_light: ThemeColors::default(),
+            font: None,
+            text_scale: 100,
+            corners: Corners::Normal,
+            home_order: Vec::new(),
+            home_hidden: Vec::new(),
+            sidebar_order: Vec::new(),
+            sidebar_hidden: Vec::new(),
         }
     }
 }
@@ -540,9 +740,7 @@ impl Settings {
     /// Check every value. Returns all problems at once so the UI can highlight each field.
     pub fn validate(&self) -> Result<(), Vec<ValidationIssue>> {
         let mut out = Vec::new();
-        if !is_hex_color(&self.appearance.accent) {
-            out.push(issue("appearance.accent", "Accent colour must be #rrggbb"));
-        }
+        validate_appearance(&self.appearance, &mut out);
         if !REPLAY_DURATION_RANGE.contains(&self.replay.duration_secs) {
             out.push(issue(
                 "replay.duration_secs",
@@ -891,6 +1089,70 @@ mod tests {
         let loaded = load(&path).unwrap();
         assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
         assert_eq!(loaded.settings, s);
+    }
+
+    #[test]
+    fn appearance_checks() {
+        let mut s = Settings::default();
+        s.appearance.colors_dark.panel = Some("#123456".into());
+        s.appearance.font = Some("Trebuchet MS".into());
+        s.appearance.home_order = vec!["recent".into(), "capture".into()];
+        s.appearance.sidebar_hidden = vec!["games".into()];
+        s.validate().unwrap();
+
+        let bad = |f: &dyn Fn(&mut Appearance)| {
+            let mut s = Settings::default();
+            f(&mut s.appearance);
+            s.validate().unwrap_err()[0].field.clone()
+        };
+        assert_eq!(
+            bad(&|a| a.colors_light.text = Some("red".into())),
+            "appearance.colors_light.text"
+        );
+        assert_eq!(
+            bad(&|a| a.font = Some("x; color: red".into())),
+            "appearance.font"
+        );
+        assert_eq!(bad(&|a| a.font = Some("  ".into())), "appearance.font");
+        assert_eq!(bad(&|a| a.text_scale = 200), "appearance.text_scale");
+        assert_eq!(
+            bad(&|a| a.home_order = vec!["recent".into(), "recent".into()]),
+            "appearance.home_order"
+        );
+        assert_eq!(
+            bad(&|a| a.sidebar_hidden = vec!["settings".into()]),
+            "appearance.sidebar_hidden"
+        );
+    }
+
+    #[test]
+    fn old_settings_files_get_the_default_look() {
+        let s: Settings =
+            toml::from_str("[appearance]\ntheme = \"light\"\naccent = \"#ff0000\"\n").unwrap();
+        assert_eq!(s.appearance.text_scale, 100);
+        assert_eq!(s.appearance.corners, Corners::Normal);
+        assert!(s.appearance.home_order.is_empty());
+        s.validate().unwrap();
+    }
+
+    #[test]
+    fn theme_file_roundtrip() {
+        let mut a = Appearance {
+            accent: "#ff4d6d".into(),
+            font: Some("Georgia".into()),
+            text_scale: 115,
+            corners: Corners::Round,
+            ..Appearance::default()
+        };
+        a.colors_dark.background = Some("#000000".into());
+        let text = ThemeFile::from(&a).to_toml().unwrap();
+        let back = ThemeFile::parse(&text).unwrap();
+        let mut b = Appearance::default();
+        back.apply_to(&mut b);
+        assert_eq!(a, b);
+        assert!(ThemeFile::parse("accent = \"nope\"").is_err());
+        assert!(ThemeFile::parse("text_scale = 5").is_err());
+        assert!(ThemeFile::parse("not toml at all [").is_err());
     }
 
     #[test]

@@ -119,6 +119,15 @@ export interface Settings {
     clip_grid_size: GridSize;
     reduce_motion: boolean;
     support_button: boolean;
+    colors_dark: ThemeColors;
+    colors_light: ThemeColors;
+    font: string | null;
+    text_scale: number;
+    corners: Corners;
+    home_order: string[];
+    home_hidden: string[];
+    sidebar_order: string[];
+    sidebar_hidden: string[];
   };
   storage: { clips_dir: string | null; screenshots_dir: string | null };
   capture: { source: CaptureSource };
@@ -183,6 +192,21 @@ export interface DurationEstimate {
 
 export type ClipKind = "replay" | "recording" | "export";
 export type ClipSort = "newest" | "oldest" | "largest" | "longest" | "title";
+
+export type ColorKey = "background" | "sidebar" | "panel" | "border" | "text" | "text_secondary";
+/** Own colours (#rrggbb); null = the theme's own. */
+export type ThemeColors = Record<ColorKey, string | null>;
+export type Corners = "square" | "normal" | "round";
+export interface ThemeFile {
+  luhave_theme_version: number;
+  accent: string;
+  density: Density;
+  colors_dark: ThemeColors;
+  colors_light: ThemeColors;
+  font: string | null;
+  text_scale: number;
+  corners: Corners;
+}
 
 export interface BatchResult {
   done: number;
@@ -500,6 +524,9 @@ export const api = {
   /** Both open a native file dialog; null when cancelled. */
   exportProfile: (profile: RecordingProfile) => invoke<string | null>("export_profile", { profile }),
   importProfile: () => invoke<RecordingProfile | null>("import_profile"),
+  /** Both open a native file dialog; null when cancelled. */
+  exportTheme: (appearance: Settings["appearance"]) => invoke<string | null>("export_theme", { appearance }),
+  importTheme: () => invoke<ThemeFile | null>("import_theme"),
   openFolder: (kind: "logs" | "data" | "clips" | "screenshots") => invoke<void>("open_folder", { kind }),
   openSupportPage: () => invoke<void>("open_support_page"),
   gamesState: () => invoke<GamesState>("games_state"),

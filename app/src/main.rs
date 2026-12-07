@@ -21,6 +21,7 @@ mod setup;
 mod share;
 mod source;
 mod state;
+mod theme;
 mod tray;
 mod updates;
 
@@ -150,6 +151,8 @@ fn run() -> Result<(), String> {
             profiles::profile_hints,
             profiles::export_profile,
             profiles::import_profile,
+            theme::export_theme,
+            theme::import_theme,
             clips::open_clip,
             clips::set_clip_favorite,
             clips::rename_clip,

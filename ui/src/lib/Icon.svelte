@@ -22,6 +22,9 @@
     trim: "M6 4v16 M18 4v16 M6 12h12 M3 4h3 M3 20h3 M18 4h3 M18 20h3",
     info: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 11v5 M12 7.5h.01",
     check: "M5 12.5l4.5 4.5L19 7",
+    up: "M6 15l6-6 6 6",
+    down: "M6 9l6 6 6-6",
+    grip: "M9 6h.01 M15 6h.01 M9 12h.01 M15 12h.01 M9 18h.01 M15 18h.01",
   } as const;
 
   export type IconName = keyof typeof paths;

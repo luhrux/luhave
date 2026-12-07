@@ -208,7 +208,9 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [x] First-start setup: measures the encoder at several sizes, suggests one, asks for source, sound, microphone,
       replay length and folder. Verified in the app: finish, skip, cancel, run again, restart, processor only
 - [?] The suggestion on slow computers (rule: 3 times real time with a graphics chip, 5 times on the processor)
-- [ ] Panel/layout arrangement
+- [x] Own colours, font, text size, corners, theme files; Home and sidebar order (Windows tested in a test copy)
+- [?] Theme Export…/Import… buttons: file reading and writing tested, the file dialogs themselves not clicked through
+- [ ] Linux: the editors are not tried yet
 
 ## Phase 10 — Optimization & testing
 - [ ] `luhave-bench`, PresentMon A/B, NVML metrics

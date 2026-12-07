@@ -486,6 +486,17 @@ ends by itself later (it owns the copy, which is deleted then). The server addre
 (`LUHAVE_SHARE_URL`); without one there is no Share button. Expiry, limits, reports and deletion are described in
 `share/README.md`.
 
+### 2.11 Customizing the look (implemented)
+
+Settings → Customize look and Layout. Everything is stored in `[appearance]` of settings.toml and turned into CSS
+custom properties on `<html>` by `ui/src/lib/theme.ts`: own colours per theme (six base colours; the in-between
+shades are mixed from them), font family, text size (`--text-scale`, which also scales control height), corners.
+A change costs one style recalculation (about 6 ms measured in a debug build) and nothing afterwards; there are no
+blur, gradient or animated effects to keep it that way. Home boxes and sidebar pages are stored as an order and a
+hidden list by id; unknown ids are ignored and missing ones follow in the default order, so older and newer versions
+read each other's files. Settings can never be hidden. Theme files (`.luhavetheme`, TOML) hold only the look, never
+paths or other settings, and are checked like the settings before they are used.
+
 ## 3. Component layout (Cargo workspace)
 
 ```

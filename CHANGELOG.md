@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+### Added
+- **Customize the look** (Settings → Customize look): your own colours for the dark and the light theme, any
+  installed font, text size from 80 to 130 %, square or round corners. Save your look as a theme file to share it, or
+  load one. A warning shows when text would be hard to read. Changes show at once and do not slow Luhave down.
+- **Arrange Home and the sidebar** (Settings → Layout): drag or use the arrows to reorder, untick what you do not
+  need. Settings always stays in the sidebar.
+
 ## [0.2.1] - 2026-12-07 (early test version)
 ### Added
 - **Select several clips** on the Clips page: click "Select" (or Ctrl+click a clip, Shift+click for a range,

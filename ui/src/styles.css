@@ -18,11 +18,13 @@
   --space-4: 16px;
   --space-5: 24px;
   --space-6: 32px;
-  --control-h: 34px;
-  --fs-s: 12px;
-  --fs-m: 13.5px;
-  --fs-l: 16px;
-  --fs-xl: 22px;
+  --control-h: calc(34px * var(--text-scale));
+  /* Settings → Appearance → Text size */
+  --text-scale: 1;
+  --fs-s: calc(12px * var(--text-scale));
+  --fs-m: calc(13.5px * var(--text-scale));
+  --fs-l: calc(16px * var(--text-scale));
+  --fs-xl: calc(22px * var(--text-scale));
 }
 
 :root[data-density="compact"] {
@@ -30,8 +32,8 @@
   --space-4: 12px;
   --space-5: 16px;
   --space-6: 24px;
-  --control-h: 28px;
-  --fs-m: 13px;
+  --control-h: calc(28px * var(--text-scale));
+  --fs-m: calc(13px * var(--text-scale));
 }
 
 :root[data-theme="dark"] {

@@ -11,6 +11,8 @@
   import { hotkeys } from "../lib/hotkeys.svelte";
   import UpdateInfo from "../lib/UpdateInfo.svelte";
   import SharedLinks from "../lib/SharedLinks.svelte";
+  import ThemeEditor from "../lib/ThemeEditor.svelte";
+  import LayoutEditor from "../lib/LayoutEditor.svelte";
   import { updates } from "../lib/updates.svelte";
 
   const s = $derived(app.settings as Settings);
@@ -149,6 +151,9 @@
       </div>
     {/if}
   </section>
+
+  <ThemeEditor />
+  <LayoutEditor />
 
   <section class="card">
     <h2>Storage</h2>

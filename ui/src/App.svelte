@@ -13,8 +13,9 @@
   import Recording from "./pages/Recording.svelte";
   import Games from "./pages/Games.svelte";
   import SettingsPage from "./pages/Settings.svelte";
+  import { applyAppearance, ordered, SIDEBAR_PAGES } from "./lib/theme";
 
-  const nav: { id: Page; label: string; icon: IconName }[] = [
+  const NAV: { id: Page; label: string; icon: IconName }[] = [
     { id: "home", label: "Home", icon: "home" },
     { id: "clips", label: "Clips", icon: "clips" },
     { id: "screenshots", label: "Screenshots", icon: "screenshots" },
@@ -40,22 +41,26 @@
   $effect(() => {
     const a = app.settings?.appearance;
     if (!a) return;
-    const root = document.documentElement;
-    root.dataset.theme = a.theme === "system" ? (systemDark ? "dark" : "light") : a.theme;
-    root.dataset.density = a.density;
-    root.dataset.reduceMotion = String(a.reduce_motion);
-    if (/^#[0-9a-fA-F]{6}$/.test(a.accent)) {
-      root.style.setProperty("--accent", a.accent);
-      root.style.setProperty("--accent-contrast", contrastText(a.accent));
-    }
+    applyAppearance(document.documentElement, a, a.theme === "system" ? systemDark : a.theme === "dark");
   });
 
-  function contrastText(hex: string): string {
-    const n = parseInt(hex.slice(1), 16);
-    const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-    // Relative luminance (sRGB approximation).
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 150 ? "#111" : "#fff";
-  }
+  // The sidebar in the chosen order, without hidden pages. Settings always stays.
+  const nav = $derived.by(() => {
+    const a = app.settings?.appearance;
+    if (!a) return NAV;
+    return ordered(a.sidebar_order, SIDEBAR_PAGES)
+      .filter((id) => id === "settings" || !a.sidebar_hidden.includes(id))
+      .map((id) => NAV.find((n) => n.id === id)!)
+      .filter(Boolean);
+  });
+
+  // Start on the first page in the sidebar when Home is hidden.
+  let startPageChosen = false;
+  $effect(() => {
+    if (startPageChosen || !app.settings) return;
+    startPageChosen = true;
+    if (app.page === "home" && !nav.some((n) => n.id === "home")) app.page = nav[0]?.id ?? "settings";
+  });
 
   let collapsed = $derived(app.settings?.appearance.sidebar === "collapsed");
 
@@ -205,7 +210,7 @@
   }
   .name {
     font-weight: 650;
-    font-size: 15px;
+    font-size: calc(15px * var(--text-scale));
     letter-spacing: -0.01em;
   }
   ul {
