@@ -11,7 +11,7 @@ LUHAVE_UPDATE_URL = "https://raw.githubusercontent.com/luhrux/luhave/main/update
 LUHAVE_UPDATE_KEY = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ0QTExODE0NzI5QUQxMEIKUldRTDBacHlGQmloUkJFYWhkbmhRUFZSajBxdVc2a1MyQW03VElNR1FyQlR1L0Zpbk85UmFYTkoK"
 # Where share links are made: the address of the share server (share/README.md). Without it, Luhave
 # has no Share button and says why.
-LUHAVE_SHARE_URL = ""
+LUHAVE_SHARE_URL = "https://luhave-share.luhrux.workers.dev"
 
 # On Windows, executables built by cargo (tests, `cargo run`, `tauri dev`) need the FFmpeg DLLs.
 # This runner puts the SDK's bin folder on PATH for the child process only.

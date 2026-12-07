@@ -9,7 +9,7 @@
   "r2_buckets": [{ "binding": "CLIPS", "bucket_name": "luhave-clips" }],
   // database_id is filled in once with the id that `wrangler d1 create luhave-share` prints.
   "d1_databases": [
-    { "binding": "DB", "database_name": "luhave-share", "database_id": "00000000-0000-0000-0000-000000000000" }
+    { "binding": "DB", "database_name": "luhave-share", "database_id": "ca653ecd-6dc3-48e0-92a2-1288b11b55b2" }
   ],
   "vars": {
     // How long a clip stays online, in days.
