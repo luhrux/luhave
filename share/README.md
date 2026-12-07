@@ -8,8 +8,9 @@ Luhave.
 - Clips are deleted after 14 days: by the server once a day, and by Cloudflare's own rule after 15 days as a backup.
 - Links have 10 random letters and numbers (about 8 × 10¹⁷ possibilities), so they cannot be guessed. The page is
   hidden from search engines.
-- At most 20 uploads per person (IP address) in 24 hours, and 50 GB for all clips together. When full, uploads wait
-  until old clips are deleted, so the bill stays under about $0.60 a month even if someone tries to fill it.
+- At most 20 uploads per person (IP address) in 24 hours, 1,000 uploads for everyone together in 24 hours, and 10 GB
+  for all clips together. When a limit is reached, new uploads wait (Luhave says so) until the next day or until old
+  clips are deleted. These are exactly Cloudflare's free amounts, so uploads can never cost money.
 - The page has a **Report** button. After 3 reports from different people the clip is hidden until you look at it.
 - IP addresses are stored only scrambled with a secret (`IP_SALT`), for the upload limit and to count each person's
   report once.
@@ -51,7 +52,10 @@ If someone asks you to remove a clip (for example their own video, or something 
 
 - Storage: the first 10 GB are free, then $0.015 per GB per month. Watching is free (no charge for traffic).
 - 1 million uploads and 10 million views a month are free; the server's program runs 100,000 times a day for free.
-- With clips of about 10 MB kept for 14 days: 100 clips a month cost nothing, 10,000 a month about $1.
+- With the limits above (10 GB, 1,000 uploads a day = about 30,000 a month) storage and uploads always stay free.
+- The server's program runs on Workers' free plan, which stops for the day instead of charging.
+- Views are not limited by the server. Each view reads the video a few times; going over the free 10 million reads a
+  month would take roughly 100,000 views every day. If that ever happens, the budget alert tells you.
 
 ## Test it on this computer
 

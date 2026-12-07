@@ -64,7 +64,7 @@ async function test(name, fn) {
 
 run(['d1', 'execute', 'luhave-share', '--local', '--persist-to', state, '--file', 'schema.sql']);
 
-let server = await startServer(['MAX_CLIP_MB:1', 'MAX_UPLOADS_PER_DAY:3', 'MAX_TOTAL_GB:0.003', 'REPORTS_TO_HIDE:2']);
+let server = await startServer(['MAX_CLIP_MB:1', 'MAX_UPLOADS_PER_DAY:3', 'MAX_UPLOADS_ALL_PER_DAY:8', 'MAX_TOTAL_GB:0.003', 'REPORTS_TO_HIDE:2']);
 try {
   let clip;
   const data = fakeMp4(300_000);
@@ -196,6 +196,13 @@ try {
     const r = await fetch(`${BASE}/api/clips/${c.id}`, { method: 'DELETE', headers: { authorization: `Bearer ${ADMIN}` } });
     assert.equal(r.status, 200);
     assert.equal((await fetch(c.url)).status, 404);
+  });
+  await test('uploads of everyone together stop at the daily limit, also after deleting', async () => {
+    // 7 uploads so far (refused ones do not count), some of them deleted since. The limit is 8.
+    assert.equal((await upload(fakeMp4(1000), '9.1.1.1')).status, 201);
+    const r = await upload(fakeMp4(1000), '9.1.1.2');
+    assert.equal(r.status, 429);
+    assert.match((await r.json()).error, /uploads today/);
   });
 } finally {
   stop(server);

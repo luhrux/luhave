@@ -18,9 +18,11 @@
     "MAX_CLIP_MB": "50",
     // Uploads per person (IP address) in 24 hours.
     "MAX_UPLOADS_PER_DAY": "20",
-    // All clips together. When full, uploads wait until old clips are deleted. 50 GB costs at most
-    // about $0.60 a month (first 10 GB free).
-    "MAX_TOTAL_GB": "50",
+    // Uploads of everyone together in 24 hours. 1,000 a day stays far below R2's free million a month.
+    "MAX_UPLOADS_ALL_PER_DAY": "1000",
+    // All clips together. When full, uploads wait until old clips are deleted. 10 GB is R2's free
+    // storage, so it never costs anything (about 1,000 clips of 10 MB).
+    "MAX_TOTAL_GB": "10",
     // Reports after which a clip is hidden until the owner of the server looks at it.
     "REPORTS_TO_HIDE": "3"
   }

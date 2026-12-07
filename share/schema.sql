@@ -22,3 +22,9 @@ CREATE TABLE IF NOT EXISTS reports (
   created_at INTEGER NOT NULL,
   PRIMARY KEY (clip_id, reporter)
 );
+
+-- When uploads happened (for the daily limit of everyone together); older than 2 days are deleted.
+CREATE TABLE IF NOT EXISTS uploads (
+  at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS uploads_at ON uploads (at);

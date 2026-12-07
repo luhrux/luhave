@@ -68,8 +68,13 @@ async function upload(request, env, url) {
   if (recent >= num(env.MAX_UPLOADS_PER_DAY, 20)) {
     return json({ error: `You shared ${recent} clips in the last 24 hours, which is the limit. Please try again later.` }, 429);
   }
+  // Uploads of everyone together. Clips deleted since do not count back, so deleting cannot get around it.
+  const today = await env.DB.prepare('SELECT COUNT(*) AS n FROM uploads WHERE at > ?').bind(now - DAY).first('n');
+  if (today >= num(env.MAX_UPLOADS_ALL_PER_DAY, 1000)) {
+    return json({ error: 'The share server has had as many uploads today as it allows. Please try again tomorrow.' }, 429);
+  }
   const stored = await env.DB.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM clips').first('n');
-  if (stored + length > num(env.MAX_TOTAL_GB, 50) * 1000 * MB) {
+  if (stored + length > num(env.MAX_TOTAL_GB, 10) * 1000 * MB) {
     return json({ error: 'The share server is full right now. Old clips are deleted every day; please try again tomorrow.' }, 507);
   }
 
@@ -86,6 +91,7 @@ async function upload(request, env, url) {
   const deleteKey = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const expires = now + num(env.KEEP_DAYS, 14) * DAY;
 
+  await env.DB.prepare('INSERT INTO uploads (at) VALUES (?)').bind(now).run();
   await env.CLIPS.put(`clips/${id}.mp4`, body, { httpMetadata: { contentType: 'video/mp4' } });
   try {
     await env.DB.prepare(
@@ -250,6 +256,7 @@ async function deleteExpired(env) {
     await deleteClips(env, results.map((r) => r.id));
     total += results.length;
   }
+  await env.DB.prepare('DELETE FROM uploads WHERE at <= ?').bind(nowSecs() - 2 * DAY).run();
   if (total) console.log(`deleted ${total} expired clips`);
   return total;
 }
