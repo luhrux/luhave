@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, errorMessage, type LibraryStats, type StorageInfo } from "../lib/api";
+  import { api, errorMessage, type Clip, type LibraryStats, type StorageInfo } from "../lib/api";
   import { app } from "../lib/state.svelte";
   import { formatBytes, formatMbps } from "../lib/format";
   import PageHeader from "../lib/PageHeader.svelte";
@@ -10,11 +10,14 @@
   import { recording } from "../lib/recording.svelte";
   import RecordControl from "../lib/RecordControl.svelte";
   import ReplayControl from "../lib/ReplayControl.svelte";
-  import { onLibraryChanged } from "../lib/events";
+  import { onLibraryChanged, onThumbnailReady } from "../lib/events";
+  import ClipCard from "../lib/ClipCard.svelte";
 
   let storage = $state<StorageInfo | null>(null);
   let stats = $state<LibraryStats | null>(null);
   let error = $state<string | null>(null);
+  /** The newest clips; as many as fit in one row are shown. */
+  let recent = $state<Clip[]>([]);
 
   const clipsDir = $derived(app.settings?.storage.clips_dir ?? app.boot?.paths.default_clips_dir ?? "");
   const replayProfile = $derived(app.settings?.profiles.find((p) => p.id === (games.state?.replay_profile_id ?? app.settings?.replay.profile_id)));
@@ -22,7 +25,13 @@
 
   async function load() {
     try {
-      [storage, stats] = await Promise.all([api.storageInfo(clipsDir), api.libraryStats()]);
+      let page;
+      [storage, stats, page] = await Promise.all([
+        api.storageInfo(clipsDir),
+        api.libraryStats(),
+        api.listClips({ search: null, game_id: null, kind: null, favorites_only: false, sort: "newest", limit: 8, offset: 0 }),
+      ]);
+      recent = page.items;
       error = null;
     } catch (e) {
       error = errorMessage(e);
@@ -31,8 +40,21 @@
 
   onMount(() => {
     void load();
-    return onLibraryChanged(() => void load());
+    const offLib = onLibraryChanged(() => void load());
+    const offThumb = onThumbnailReady(({ id, path }) => {
+      const c = recent.find((i) => i.id === id);
+      if (c) c.thumbnail_path = path;
+    });
+    return () => {
+      offLib();
+      offThumb();
+    };
   });
+
+  function openClip(id: number) {
+    app.openClipId = id;
+    app.page = "clips";
+  }
 
   function bitrateLabel(p: typeof replayProfile): string {
     if (!p) return "—";
@@ -79,6 +101,20 @@
     </table>
   </section>
 
+  {#if recent.length > 0}
+    <section class="recent">
+      <div class="row between">
+        <h2>Recent clips</h2>
+        <button class="btn" onclick={() => (app.page = "clips")}>See all</button>
+      </div>
+      <div class="recent-row">
+        {#each recent as clip (clip.id)}
+          <ClipCard {clip} onclick={() => openClip(clip.id)} />
+        {/each}
+      </div>
+    </section>
+  {/if}
+
   <section class="card">
     <div class="row"><Icon name="drive" /><h2>Storage</h2></div>
     {#if error}
@@ -104,6 +140,7 @@
       <p class="faint">Loading…</p>
     {/if}
   </section>
+
 </div>
 
 <style>
@@ -150,6 +187,22 @@
   }
   .dot.rec {
     background: var(--danger);
+  }
+  .recent {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+  /* One row: clips that do not fit are cut off instead of starting a second row. */
+  .recent-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    grid-template-rows: auto;
+    grid-auto-rows: 0;
+    column-gap: var(--space-4);
+    row-gap: 0;
+    overflow: hidden;
   }
   .card .btn {
     align-self: flex-start;

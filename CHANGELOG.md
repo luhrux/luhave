@@ -8,6 +8,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   Ctrl+A for all) and then mark them as favorites or move them to the Recycle Bin together. Only clips on screen are
   selected, so a filter never hides a selected clip. If one clip fails, the others are still done and the page says
   which one failed.
+- **Recent clips on Home**: your newest clips in one row under Capture. Click one to play it, or "See all" for the
+  Clips page.
 
 ## [0.2.0] - 2026-12-07 (early test version)
 ### Added

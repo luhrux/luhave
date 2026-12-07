@@ -1,13 +1,12 @@
 <script lang="ts">
   import { api, errorMessage, type BatchResult, type Clip, type ClipKind, type ClipSort } from "../lib/api";
   import { app } from "../lib/state.svelte";
-  import { formatBytes, formatDate, formatDuration } from "../lib/format";
   import PageHeader from "../lib/PageHeader.svelte";
   import Icon from "../lib/Icon.svelte";
   import { onMount } from "svelte";
-  import { convertFileSrc } from "@tauri-apps/api/core";
   import { onLibraryChanged, onThumbnailReady } from "../lib/events";
   import Player from "../lib/Player.svelte";
+  import ClipCard from "../lib/ClipCard.svelte";
 
   const PAGE = 60;
 
@@ -253,28 +252,11 @@
 {:else}
   <div class="grid" style="--min: {gridMin}px">
     {#each items as clip (clip.id)}
-      <button
-        class="clip"
-        class:selected={selected.has(clip.id)}
-        aria-pressed={selecting ? selected.has(clip.id) : undefined}
+      <ClipCard
+        {clip}
+        selected={selecting ? selected.has(clip.id) : undefined}
         onclick={(e) => clickClip(e, clip.id)}
-      >
-        <div class="thumb">
-          {#if selecting}<span class="tick" class:on={selected.has(clip.id)}>{#if selected.has(clip.id)}<Icon name="check" size={14} />{/if}</span>{/if}
-          {#if clip.thumbnail_path}<img src={convertFileSrc(clip.thumbnail_path)} alt="" loading="lazy" decoding="async" />{/if}
-          <span class="duration">{formatDuration(clip.duration_ms)}</span>
-          {#if clip.favorite}<span class="fav-mark"><Icon name="star" size={14} /></span>{/if}
-        </div>
-        <div class="meta">
-          <h3 title={clip.title}>{clip.title}</h3>
-          <p class="faint">
-            {clip.game_name ?? "Unknown game"} · {formatDate(clip.created_at_ms)}
-          </p>
-          <p class="faint">
-            {clip.height ? `${clip.height}p` : ""}{clip.fps ? ` ${Math.round(clip.fps)} FPS` : ""} · {formatBytes(clip.size_bytes)}
-          </p>
-        </div>
-      </button>
+      />
     {/each}
   </div>
   {#if items.length < total}
@@ -323,45 +305,6 @@
     grid-template-columns: repeat(auto-fill, minmax(var(--min), 1fr));
     gap: var(--space-4);
   }
-  .clip {
-    border-radius: var(--radius-m);
-    overflow: hidden;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    padding: 0;
-    text-align: left;
-    cursor: pointer;
-    transition: border-color var(--t-fast);
-  }
-  .clip:hover,
-  .clip:focus-visible {
-    border-color: var(--accent);
-    outline: none;
-  }
-  .clip.selected {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 1px var(--accent);
-    background: color-mix(in srgb, var(--accent) 10%, var(--surface));
-  }
-  .tick {
-    position: absolute;
-    right: 6px;
-    top: 6px;
-    z-index: 1;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    border: 2px solid #fff;
-    background: rgb(0 0 0 / 0.35);
-    color: #fff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .tick.on {
-    background: var(--accent);
-    border-color: var(--accent);
-  }
   .selectbar {
     display: flex;
     flex-wrap: wrap;
@@ -388,47 +331,6 @@
   }
   .batch-errors {
     margin-bottom: var(--space-3);
-  }
-  .thumb img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-  }
-  .thumb {
-    aspect-ratio: 16 / 9;
-    background: var(--surface-3);
-    position: relative;
-  }
-  .duration {
-    position: absolute;
-    right: 6px;
-    bottom: 6px;
-    padding: 1px 6px;
-    border-radius: 4px;
-    background: rgb(0 0 0 / 0.7);
-    color: #fff;
-    font-size: var(--fs-s);
-  }
-  .fav-mark {
-    position: absolute;
-    left: 6px;
-    top: 6px;
-    color: var(--warning);
-  }
-  .meta {
-    padding: var(--space-2) var(--space-3) var(--space-3);
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .meta h3 {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .meta p {
-    font-size: var(--fs-s);
   }
   .more {
     display: flex;

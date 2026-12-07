@@ -196,7 +196,7 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [ ] HEVC/AV1 preview proxy (needs OS codec extensions today; the player says so)
 - [ ] Frame-exact trim start (re-encode only the first GOP); choose audio track in the player
 - [x] Multi-select on the Clips page: favorite / delete together (tested on Windows with test clips; Linux unverified)
-- [ ] Recent clips on Home
+- [x] Recent clips on Home (one row, newest first; tested on Windows with test clips)
 - [x] Trash on Linux
 - [x] Screenshots of the main display: shortcut (Alt+F11) and button, PNG/JPEG with quality, page with large view,
       show in folder, delete. Verified in the app while instant replay ran (about 40 ms to capture; matches a GDI copy)
