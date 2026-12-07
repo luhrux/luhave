@@ -234,8 +234,9 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [ ] Flatpak, .deb, .rpm
 - [x] Share links: 720p copy, upload, link list, delete; share server (`share/`) tested on a local copy of Cloudflare,
       Luhave tested against it on Windows (copy, upload, copy link, delete, stop, too long, server hanging or off)
-- [ ] **Share links, before release:** the publisher puts the server online (`share/setup.mjs`) and sets
-      `LUHAVE_SHARE_URL`; then test with the real server: link preview in Discord, playing on phones (iPhone)
+- [x] Share links on the real server (luhave-share.luhrux.workers.dev, 2026-12-07): link made from a test copy, video
+      plays in Discord and on the publisher's phone, deleting works
+- [?] Share links on other phones (only one was tried) and in other chat apps
 - [?] Share links on Linux: the copy is tested (NVIDIA in WSL); the Share window, copying the link and the upload
       are not tested on a Linux desktop. VA-API (AMD, Intel) not tested for the copy
 - [ ] Clean-machine verification (Windows Sandbox / fresh VM)

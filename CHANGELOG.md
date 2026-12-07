@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-07 (early test version)
 ### Added
 - **Share links**: "Share link" on a clip makes a link that anyone can open in the browser and watch, without
   downloading anything. Luhave uploads a lighter copy (720p, 60 fps, about 10 MB for 30 seconds); the clip itself
