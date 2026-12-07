@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.2.1] - 2026-12-07 (early test version)
 ### Added
 - **Select several clips** on the Clips page: click "Select" (or Ctrl+click a clip, Shift+click for a range,
   Ctrl+A for all) and then mark them as favorites or move them to the Recycle Bin together. Only clips on screen are
