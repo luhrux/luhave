@@ -526,6 +526,8 @@ export const api = {
   /** False if the file was moved or deleted. */
   openScreenshot: (id: number) => invoke<boolean>("open_screenshot", { id }),
   revealScreenshot: (id: number) => invoke<void>("reveal_screenshot", { id }),
+  /** The image file's bytes. */
+  screenshotBytes: (id: number) => invoke<ArrayBuffer>("screenshot_bytes", { id }),
   deleteScreenshot: (id: number) => invoke<void>("delete_screenshot", { id }),
   overlayState: () => invoke<OverlayState>("overlay_state"),
   tryOverlay: () => invoke<void>("try_overlay"),

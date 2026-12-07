@@ -165,6 +165,7 @@ fn run() -> Result<(), String> {
             screenshots::list_screenshots,
             screenshots::open_screenshot,
             screenshots::reveal_screenshot,
+            screenshots::screenshot_bytes,
             screenshots::delete_screenshot,
         ])
         .setup(move |app| {

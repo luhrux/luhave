@@ -10,6 +10,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   which one failed.
 - **Recent clips on Home**: your newest clips in one row under Capture. Click one to play it, or "See all" for the
   Clips page.
+- **Copy a screenshot**: "Copy" (or Ctrl+C) in the large view puts the picture on the clipboard, to paste it into
+  Discord or another chat. JPEG screenshots are copied as PNG; the file stays as it is.
 
 ## [0.2.0] - 2026-12-07 (early test version)
 ### Added

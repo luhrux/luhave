@@ -7,6 +7,7 @@
   import { formatBytes, formatDate } from "../lib/format";
   import { onLibraryChanged } from "../lib/events";
   import PageHeader from "../lib/PageHeader.svelte";
+  import { copyImage } from "../lib/clipboard";
 
   const PAGE = 60;
 
@@ -23,6 +24,9 @@
   let missing = $state(false);
   let confirmDelete = $state(false);
   let deleting = $state(false);
+  /** Shown on the Copy button for a moment after copying. */
+  let copied = $state(false);
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined;
 
   const index = $derived(items.findIndex((i) => i.id === openId));
   const current = $derived(index >= 0 ? items[index] : null);
@@ -68,6 +72,7 @@
     src = null;
     missing = false;
     confirmDelete = false;
+    copied = false;
     error = null;
     try {
       const exists = await api.openScreenshot(s.id);
@@ -88,6 +93,19 @@
   function step(by: number) {
     const next = items[index + by];
     if (next) void open(next);
+  }
+
+  async function copy() {
+    if (!current || !src) return;
+    error = null;
+    try {
+      await copyImage(api.screenshotBytes(current.id));
+      copied = true;
+      clearTimeout(copiedTimer);
+      copiedTimer = setTimeout(() => (copied = false), 2000);
+    } catch (e) {
+      error = `The screenshot was not copied: ${errorMessage(e)}`;
+    }
   }
 
   async function reveal() {
@@ -125,6 +143,7 @@
     } else if (e.key === "ArrowLeft") step(-1);
     else if (e.key === "ArrowRight") step(1);
     else if (e.key === "Delete") confirmDelete = true;
+    else if (e.key === "c" && (e.ctrlKey || e.metaKey) && !window.getSelection()?.toString()) void copy();
     else return;
     e.preventDefault();
   }
@@ -141,6 +160,7 @@
     </p>
     <button class="btn" disabled={index === 0} onclick={() => step(-1)}>Previous</button>
     <button class="btn" disabled={index === items.length - 1} onclick={() => step(1)}>Next</button>
+    <button class="btn" disabled={!src} onclick={copy} title="Copy the picture, to paste it into a chat (Ctrl+C)">{copied ? "Copied" : "Copy"}</button>
     <button class="btn" onclick={reveal}>Show in folder</button>
     <button class="btn danger" onclick={() => (confirmDelete = true)}>Delete</button>
   </div>

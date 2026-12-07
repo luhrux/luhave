@@ -200,7 +200,8 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
 - [x] Trash on Linux
 - [x] Screenshots of the main display: shortcut (Alt+F11) and button, PNG/JPEG with quality, page with large view,
       show in folder, delete. Verified in the app while instant replay ran (about 40 ms to capture; matches a GDI copy)
-- [ ] Screenshots: inside a real fullscreen game, HDR displays, search/filter, copy to clipboard
+- [x] Screenshots: copy to clipboard (Windows tested: PNG and JPEG, other programs see PNG and a bitmap; Linux unverified)
+- [ ] Screenshots: inside a real fullscreen game, HDR displays, search/filter
 
 ## Phase 9 — UI & customization
 - [x] Themes (dark/light/system), accent, density, sidebar, grid size, reduce motion
