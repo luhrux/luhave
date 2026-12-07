@@ -1,15 +1,15 @@
 {
-  "version": "0.1.9",
-  "notes": "Changed:\n- Nothing new in the app. This version is a test of the updates from inside Luhave: if you got it with one click, they work.",
-  "pub_date": "2026-12-04T21:52:07.376Z",
+  "version": "0.2.0",
+  "notes": "Added:\n- Share links: \"Share link\" on a clip makes a link that anyone can open in the browser and watch, without downloading anything. Luhave uploads a lighter copy (720p, 60 fps, about 10 MB for 30 seconds); the clip itself stays as it is. Links stay online for 14 days and can be deleted earlier. Clips up to about 2:20 minutes (50 MB); longer ones have to be trimmed first. Settings → Shared links lists every link that is online.\n- The share server for these links (share/), for Cloudflare, with a size limit, an upload limit per person, a Report button and automatic deletion.",
+  "pub_date": "2026-12-07T18:31:34.633Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRTDBacHlGQmloUkxFZTgzUUtLOU94c2hDLzZ1QVdmSlk1cHJzalFVTldKOXJFM0lqS1RRcmtscWJOOE9lcVBVR0F5SWpwYmtuS2EyY1o1ZGd1cXc3VnhaZzhqdnNLeWdNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDIxMTI0CWZpbGU6THVoYXZlXzAuMS45X3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjEuOQpnV2YvSVhSSjNOL1VGaW1aQkQwbjh1eVZyNituejdCZVhGVDJnVHYyeGJKb3Azcy9veXNERC9jR1U5NEFjblNsZjY2b0JqeFdmUTNsZTZoRmNscnpDZz09Cg==",
-      "url": "https://github.com/luhrux/luhave/releases/download/v0.1.9/Luhave_0.1.9_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRTDBacHlGQmloUkZWZFJ6a2dXaXVEWHdEeUx5cEtVTjN1cFVlMENBd0hBazBYR0FJbStLVEFwTWpnbzg2OEFYQ0NSWTIxejAzRm1BWVh3dVIrMmwrTTQycHE0YlJJdGdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjY4Mjg4CWZpbGU6THVoYXZlXzAuMi4wX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjIuMApNSUFNWkhRVHkvYi91b0hCbEZPeUYwTGhFNWlFT214a21WMHp3SUdlTFpBNEEyY2lDS1QwQXZQd1VHejVvTXFlUDU4bzcxN09IVS96eXM3VUVENGlEQT09Cg==",
+      "url": "https://github.com/luhrux/luhave/releases/download/v0.2.0/Luhave_0.2.0_x64-setup.exe"
     },
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRTDBacHlGQmloUkJuQkJEaU9iVFF6VThjU3FNdS8wQUVaY3k0Z1ZUdzZEc2t1enR0N2E5eUhySUtzQ2lhS2JVaDlZVEpqb0o1ejNneUk5NVBVcXpjenJscWg4WGlNR3dnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDIxMTI3CWZpbGU6THVoYXZlXzAuMS45X3g4Nl82NC5BcHBJbWFnZQl2ZXJzaW9uOjAuMS45CnRTZVROQ0lyNUk5b0twYVJnYlZTV2dlazNMTkhqQ2l1MEw1Z0Nlc1BIVFViTTZFNy83RDRmMXNPczlabHBaeHZLaDdNYjE3c2Y4dVJ6R3c5eFkwdEJBPT0K",
-      "url": "https://github.com/luhrux/luhave/releases/download/v0.1.9/Luhave_0.1.9_x86_64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRTDBacHlGQmloUk5DMFcrQjFUNGhrMmFRdWtlR2pvY3UxUHh5ejN2NjFaa3NzTnllUmtpRkFkZkFlaUd2Nis3NDgxeU9mMVdjR2VwVm5keFMxNURLT0h6UXh5UHNMbGdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjY4Mjk0CWZpbGU6THVoYXZlXzAuMi4wX3g4Nl82NC5BcHBJbWFnZQl2ZXJzaW9uOjAuMi4wCndhblZuYmhCYy93RlhvaHhKZ3dtZXhTMXY4emZsNjY5WUpMNUsyelNJaFA4TXZ6d1RSRGlaVEVOd1c4MldlUjcwUWR3b1RwMzhZazRXVjhNR2hIUURnPT0K",
+      "url": "https://github.com/luhrux/luhave/releases/download/v0.2.0/Luhave_0.2.0_x86_64.AppImage"
     }
   }
 }
