@@ -7,14 +7,14 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-luhave-audio = { version = "0.1.0", path = "../crates/luhave-audio" }
-luhave-capture = { version = "0.1.0", path = "../crates/luhave-capture" }
+luhave-audio = { path = "../crates/luhave-audio" }
+luhave-capture = { path = "../crates/luhave-capture" }
 luhave-core = { path = "../crates/luhave-core" }
-luhave-engine = { version = "0.1.0", path = "../crates/luhave-engine" }
-luhave-games = { version = "0.1.0", path = "../crates/luhave-games" }
-luhave-hotkeys = { version = "0.1.0", path = "../crates/luhave-hotkeys" }
+luhave-engine = { path = "../crates/luhave-engine" }
+luhave-games = { path = "../crates/luhave-games" }
+luhave-hotkeys = { path = "../crates/luhave-hotkeys" }
 luhave-library = { path = "../crates/luhave-library" }
-luhave-media = { version = "0.1.0", path = "../crates/luhave-media" }
+luhave-media = { path = "../crates/luhave-media" }
 luhave-settings = { path = "../crates/luhave-settings" }
 # Share links: the same HTTP library and TLS setup as the updater.
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls-no-provider", "system-proxy"] }
@@ -44,4 +44,4 @@ tempfile = "3.27.0"
 
 [target."cfg(windows)".dependencies]
 tauri = { version = "2", features = ["protocol-asset", "tray-icon"] }
-luhave-overlay = { version = "0.1.0", path = "../crates/luhave-overlay" }
+luhave-overlay = { path = "../crates/luhave-overlay" }

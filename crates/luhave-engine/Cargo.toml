@@ -10,9 +10,9 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
-luhave-audio = { version = "0.1.0", path = "../luhave-audio" }
+luhave-audio = { path = "../luhave-audio" }
 luhave-capture = { path = "../luhave-capture" }
-luhave-core = { version = "0.1.0", path = "../luhave-core" }
+luhave-core = { path = "../luhave-core" }
 luhave-media = { path = "../luhave-media" }
 luhave-settings = { path = "../luhave-settings" }
 serde = { version = "1.0.229", features = ["derive"] }
