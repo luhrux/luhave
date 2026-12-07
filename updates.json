@@ -1,15 +1,15 @@
 {
-  "version": "0.2.1",
-  "notes": "Added:\n- Select several clips on the Clips page: click \"Select\" (or Ctrl+click a clip, Shift+click for a range, Ctrl+A for all) and then mark them as favorites or move them to the Recycle Bin together. Only clips on screen are selected, so a filter never hides a selected clip. If one clip fails, the others are still done and the page says which one failed.\n- Recent clips on Home: your newest clips in one row under Capture. Click one to play it, or \"See all\" for the Clips page.\n- Copy a screenshot: \"Copy\" (or Ctrl+C) in the large view puts the picture on the clipboard, to paste it into Discord or another chat. JPEG screenshots are copied as PNG; the file stays as it is.",
-  "pub_date": "2026-12-07T19:46:00.499Z",
+  "version": "0.2.2",
+  "notes": "Added:\n- Customize the look (Settings → Customize look): your own colours for the dark and the light theme, any installed font, text size from 80 to 130 %, square or round corners. Save your look as a theme file to share it, or load one. A warning shows when text would be hard to read. Changes show at once and do not slow Luhave down.\n- Arrange Home and the sidebar (Settings → Layout): drag or use the arrows to reorder, untick what you do not need. Settings always stays in the sidebar.",
+  "pub_date": "2026-12-07T21:04:34.879Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRTDBacHlGQmloUkxtZjRuWUIwVjJ6YmtWNFI3UDRyVkVLNkZlZFpGWnVocTNmeEMwQVNHY20zNTBKSndSdUltZjhUK2dKSDlNVFQ4RDZyb1l0R3o0SWFKSXdRTFJIbHdNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjcyNzU3CWZpbGU6THVoYXZlXzAuMi4xX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjIuMQpRbWNIUjM1MzZtMFcxTjJ1VWh2anZCWmRHcGdxV1dtQWNCeWZIaUhUSTZyREdkQkp3bmdtSWVPU1luZ29kUCtJUW5KTit1VlRLY1AzWmlFSk5wUFVEZz09Cg==",
-      "url": "https://github.com/luhrux/luhave/releases/download/v0.2.1/Luhave_0.2.1_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRTDBacHlGQmloUklqTXEwNytHYm1XaE9sWmN4M25EWit3WllMdGF3VWNrcmQ4L3pXQyt4U3VFSkx3RUl5SUZ3TVV5QjFNRTVkb2haamg1dXNNVklBNjZlSEwzL0pZWkFjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Njc3NDcxCWZpbGU6THVoYXZlXzAuMi4yX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjIuMgp0K3F2dGhzQ2ZFSjJTVmJ0cFp2eEdMb25vTUVQcjlUbm03ektGTlpUN0o0M0huNkZVa1FHL0NRaVB4dUR6YUk1MXlCUU5xVlBoV0ZSMzVCRTZDMmRDdz09Cg==",
+      "url": "https://github.com/luhrux/luhave/releases/download/v0.2.2/Luhave_0.2.2_x64-setup.exe"
     },
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRTDBacHlGQmloUk9yai82Ulo2c2JnYVZITEhnTmIxL0VXWUVRU3d0bTU4dTdVaHFKcjJDbUUxbjZLYU5DWGRFQmVHYVFIR290RjdxbzJJN3A5aTQxVUdZWmVSakc3SFE4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjcyNzYwCWZpbGU6THVoYXZlXzAuMi4xX3g4Nl82NC5BcHBJbWFnZQl2ZXJzaW9uOjAuMi4xCjNBc1hrbkN6ZmdmTnlOZ0lsdG9oSE1GdHhaaEx4SndYOG1MMFI1ZG83a3ZvRHVQZmtrUFFVaStvcXphNDRSQzFLb0Y2YnVCMjBpd1FxaUVkb2FyN0JRPT0K",
-      "url": "https://github.com/luhrux/luhave/releases/download/v0.2.1/Luhave_0.2.1_x86_64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRTDBacHlGQmloUk02SVIvbVR4K1kzRUN1UzFaRTNBb3dOOTBiNkRVZzNsellNbWpJalp4eG9CRmtxZ0hXTVRMeGl1OEdUaTNwTXZGYzNqMWpDdEtRTXlKVVg3b1JOR0FVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Njc3NDc0CWZpbGU6THVoYXZlXzAuMi4yX3g4Nl82NC5BcHBJbWFnZQl2ZXJzaW9uOjAuMi4yClNXRzc0Y0w2T1dVUis1N1hDbFJOTFFlSlRZYWZWZFZRc2xFeU9iNzkzckcwcjZzM2dHWlVWRVBnbmk1TnNqYnROa1E4WlFxdGJzWXljd1RGVk4za0JRPT0K",
+      "url": "https://github.com/luhrux/luhave/releases/download/v0.2.2/Luhave_0.2.2_x86_64.AppImage"
     }
   }
 }
