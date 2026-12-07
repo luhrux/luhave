@@ -208,8 +208,8 @@ pub async fn screenshot_bytes(app: AppHandle, id: i64) -> Result<tauri::ipc::Res
         if size > MAX_BYTES {
             return Err("This screenshot is too large to copy.".into());
         }
-        let bytes = std::fs::read(&s.path)
-            .map_err(|e| format!("The screenshot could not be read: {e}"))?;
+        let bytes =
+            std::fs::read(&s.path).map_err(|e| format!("The screenshot could not be read: {e}"))?;
         Ok(tauri::ipc::Response::new(bytes))
     })
     .await
