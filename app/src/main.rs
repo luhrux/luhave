@@ -18,6 +18,7 @@ mod recovery;
 mod replay;
 mod screenshots;
 mod setup;
+mod share;
 mod source;
 mod state;
 mod tray;
@@ -99,6 +100,7 @@ fn run() -> Result<(), String> {
         .manage(games::GameWatcher::default())
         .manage(overlay::OverlayControl::default())
         .manage(updates::Updates::default())
+        .manage(share::Shares::default())
         .manage(journal)
         .invoke_handler(tauri::generate_handler![
             commands::notices,
@@ -122,6 +124,13 @@ fn run() -> Result<(), String> {
             updates::check_updates,
             updates::install_update,
             updates::open_update_page,
+            share::share_info,
+            share::share_clip,
+            share::share_cancel,
+            share::share_list,
+            share::share_delete,
+            share::share_supported,
+            share::share_open,
             tray::tray_visible,
             tray::quit,
             commands::save_settings,

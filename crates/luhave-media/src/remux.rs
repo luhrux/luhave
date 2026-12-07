@@ -13,17 +13,17 @@ use ffmpeg_sys_next as ff;
 use crate::error::{MediaError, Result, check};
 use crate::ffi::{Dict, Packet, cstr};
 
-fn c_path(path: &Path) -> Result<CString> {
+pub(crate) fn c_path(path: &Path) -> Result<CString> {
     path.to_str()
         .and_then(|s| CString::new(s).ok())
         .ok_or_else(|| MediaError::Unsupported(format!("unsupported path {}", path.display())))
 }
 
 /// An opened input file; closes itself.
-struct Input(*mut ff::AVFormatContext);
+pub(crate) struct Input(pub(crate) *mut ff::AVFormatContext);
 
 impl Input {
-    fn open(path: &Path) -> Result<Self> {
+    pub(crate) fn open(path: &Path) -> Result<Self> {
         crate::log::install_log_bridge();
         let p = c_path(path)?;
         let mut ic: *mut ff::AVFormatContext = ptr::null_mut();
@@ -39,7 +39,7 @@ impl Input {
         Ok(input)
     }
 
-    fn streams(&self) -> &[*mut ff::AVStream] {
+    pub(crate) fn streams(&self) -> &[*mut ff::AVStream] {
         // SAFETY: nb_streams entries are valid for the lifetime of the context.
         unsafe {
             if (*self.0).streams.is_null() {
@@ -400,7 +400,7 @@ pub fn trim_to_mp4(input: &Path, output: &Path, start_us: i64, end_us: i64) -> R
     })
 }
 
-struct OutputCtx(*mut ff::AVFormatContext);
+pub(crate) struct OutputCtx(pub(crate) *mut ff::AVFormatContext);
 
 impl Drop for OutputCtx {
     fn drop(&mut self) {

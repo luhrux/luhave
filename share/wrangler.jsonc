@@ -1,0 +1,30 @@
+// The share server for Luhave clips, on Cloudflare (see README.md in this folder).
+{
+  "name": "luhave-share",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  // Once a day: delete clips older than 14 days.
+  "triggers": { "crons": ["17 3 * * *"] },
+  "r2_buckets": [{ "binding": "CLIPS", "bucket_name": "luhave-clips" }],
+  // database_id is filled in once with the id that `wrangler d1 create luhave-share` prints.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "luhave-share", "database_id": "00000000-0000-0000-0000-000000000000" }
+  ],
+  "vars": {
+    // How long a clip stays online, in days.
+    "KEEP_DAYS": "14",
+    // Largest clip, in megabytes (MB = 1,000,000 bytes).
+    "MAX_CLIP_MB": "50",
+    // Uploads per person (IP address) in 24 hours.
+    "MAX_UPLOADS_PER_DAY": "20",
+    // All clips together. When full, uploads wait until old clips are deleted. 50 GB costs at most
+    // about $0.60 a month (first 10 GB free).
+    "MAX_TOTAL_GB": "50",
+    // Reports after which a clip is hidden until the owner of the server looks at it.
+    "REPORTS_TO_HIDE": "3"
+  }
+  // Secrets, set with `wrangler secret put` (and in .dev.vars for testing):
+  //   ADMIN_TOKEN  lets admin.mjs delete or restore any clip
+  //   IP_SALT      scrambles IP addresses before they are stored
+}

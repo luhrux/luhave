@@ -45,6 +45,8 @@ H.264 is removed from the standard ones.
    recording, and **Alt+Shift+F9** pauses it. A small overlay shows what is going on; it is not in your clips.
 4. Press **Alt+F11** to take a screenshot. It is saved in `Pictures\Luhave` and shown on the **Screenshots** page.
 5. Watch, trim, rename and find clips on the **Clips** page. The files are normal MP4s in `Videos\Luhave`.
+6. **Share link** on a clip makes a link that anyone can watch in the browser, without downloading anything. Luhave
+   uploads a 720p copy, which is deleted after 14 days (or when you delete the link).
 
 | Want to… | Go to |
 |---|---|

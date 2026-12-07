@@ -98,6 +98,11 @@ for exactly that version with a key only the publisher has.
 - To try it: build with another `LUHAVE_UPDATE_KEY` and `LUHAVE_UPDATE_URL` in the environment, and for an address without
   https with `--config '{"plugins":{"updater":{"dangerousInsecureTransportProtocol":true}}}'`.
 
+### Share links
+
+The server is in `share/` (see its README). `npm install` and `npm test` there test it without a Cloudflare account.
+Luhave makes links only if `LUHAVE_SHARE_URL` is set (`.cargo/config.toml`, or in the environment when starting it).
+
 ### Rebuild FFmpeg
 
 Only needed to change or update the bundled FFmpeg. `scripts/build-ffmpeg.sh` runs as root on a throwaway

@@ -10,11 +10,14 @@
   import { formatSeconds } from "../lib/format";
   import { hotkeys } from "../lib/hotkeys.svelte";
   import UpdateInfo from "../lib/UpdateInfo.svelte";
+  import SharedLinks from "../lib/SharedLinks.svelte";
   import { updates } from "../lib/updates.svelte";
 
   const s = $derived(app.settings as Settings);
   const paths = $derived(app.boot?.paths);
   let actionError = $state<string | null>(null);
+  let canShare = $state(false);
+  void api.shareSupported().then((v) => (canShare = v), () => (canShare = false));
 
   const ACCENTS = ["#4f8cff", "#7c5cff", "#22c3a6", "#3ecf5b", "#f0b341", "#ff7a45", "#ff4d6d", "#e8eaed"];
 
@@ -279,6 +282,13 @@
     <h2>Encoders</h2>
     <EncoderTable />
   </section>
+
+  {#if canShare}
+    <section class="card">
+      <h2>Shared links</h2>
+      <SharedLinks />
+    </section>
+  {/if}
 
   <section class="card">
     <h2>Updates</h2>

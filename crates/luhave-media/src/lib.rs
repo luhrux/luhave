@@ -18,6 +18,7 @@ pub mod packet;
 pub mod probe;
 pub mod remux;
 pub mod setup;
+pub mod share;
 pub mod thumb;
 mod timing;
 #[cfg(target_os = "linux")]

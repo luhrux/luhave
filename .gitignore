@@ -7,3 +7,6 @@
 /app/gen/
 /packaging/THIRD_PARTY_NOTICES.txt
 /dist/
+/share/node_modules/
+/share/.wrangler/
+/share/.dev.vars

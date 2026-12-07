@@ -7,6 +7,7 @@
   import { app } from "./state.svelte";
   import { formatBytes, formatDate, formatTimecode } from "./format";
   import Icon from "./Icon.svelte";
+  import SharePanel from "./SharePanel.svelte";
 
   let { clipId, onclose, onopen }: { clipId: number; onclose: () => void; onopen: (id: number) => void } = $props();
 
@@ -39,6 +40,9 @@
   let titleInput = $state<HTMLInputElement>();
   let confirmDelete = $state(false);
   let deleting = $state(false);
+  let sharing = $state(false);
+  let canShare = $state(false);
+  void api.shareSupported().then((v) => (canShare = v), () => (canShare = false));
 
   const pct = (t: number) => (duration > 0 ? Math.min(100, Math.max(0, (t / duration) * 100)) : 0);
   const frame = $derived(clip?.fps ? 1 / clip.fps : 1 / 60);
@@ -56,6 +60,7 @@
     trimmed = null;
     renaming = false;
     confirmDelete = false;
+    sharing = false;
     time = 0;
     duration = 0;
     try {
@@ -257,6 +262,7 @@
       Escape: () => {
         if (fullscreen) void setFullscreen(false);
         else if (confirmDelete) confirmDelete = false;
+        else if (sharing) sharing = false;
         else if (trimming) trimming = false;
         else onclose();
       },
@@ -297,6 +303,7 @@
       <button class="btn" class:on={clip.favorite} aria-pressed={clip.favorite} onclick={() => act(() => api.setClipFavorite(clip!.id, !clip!.favorite))}>
         <Icon name="star" /> Favorite
       </button>
+      {#if canShare}<button class="btn" class:on-share={sharing} onclick={() => (sharing = !sharing)}>Share link</button>{/if}
       <button class="btn" onclick={beginRename}>Rename</button>
       <button class="btn" onclick={() => act(() => api.revealClip(clip!.id))}>Show in folder</button>
       <button class="btn danger" onclick={() => (confirmDelete = true)}>Delete</button>
@@ -310,6 +317,16 @@
     <button class="btn" onclick={() => (confirmDelete = false)}>Cancel</button>
     <button class="btn danger" disabled={deleting} onclick={remove}>{deleting ? "Deleting…" : "Move to Recycle Bin"}</button>
   </div>
+{/if}
+{#if sharing && clip}
+  <SharePanel
+    {clip}
+    onclose={() => (sharing = false)}
+    ontrim={() => {
+      sharing = false;
+      startTrim();
+    }}
+  />
 {/if}
 {#if actionError}<p class="field-error selectable msg">{actionError}</p>{/if}
 {#if trimmed}
@@ -443,6 +460,9 @@
   }
   .actions {
     gap: var(--space-2);
+  }
+  .btn.on-share {
+    border-color: var(--accent);
   }
   .btn.on {
     color: var(--warning);

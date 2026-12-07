@@ -473,6 +473,19 @@ replaces its own file. Copies without `uninstall.exe` next to them, or with thei
 
 ---
 
+### 2.7.2 Share links
+
+On a click, `app/src/share.rs` makes a copy with `luhave_media::share` (decode on the processor, scale to at most 720
+lines, at most 60 fps with repeated frames where the clip has gaps, H.264 from the encoder probe at 2.5 Mbit/s average,
+the first sound track (the mix) copied) and uploads it to the share server in `share/`: a Cloudflare Worker with the
+videos in R2 and the list in D1. The size is estimated before the work and checked after; the server refuses more than
+50 MB. The server answers with the link and a delete key, which Luhave keeps in `shares.json` in the data folder
+(not in the library database, so older versions still open it). Uploads are plain HTTPS with the same TLS setup as the
+updater. The request runs on its own thread; if nothing moves for 90 seconds, or on Stop, Luhave gives up and the thread
+ends by itself later (it owns the copy, which is deleted then). The server address is built in
+(`LUHAVE_SHARE_URL`); without one there is no Share button. Expiry, limits, reports and deletion are described in
+`share/README.md`.
+
 ## 3. Component layout (Cargo workspace)
 
 ```
@@ -495,6 +508,7 @@ Luhave/
 ├── app/                          Tauri 2 shell (src-tauri): IPC commands, tray,
 │                                 window lifecycle, first-launch wizard backend
 ├── ui/                           Svelte 5 + TS frontend
+├── share/                        share server for links (Cloudflare Worker, R2, D1)
 ├── packaging/                    NSIS/WiX config, AppImage, Flatpak manifest, .desktop
 ├── scripts/                      dev setup, FFmpeg fetch, packaging, benchmarks
 ├── third_party/ffmpeg/           pinned LGPL shared FFmpeg (headers, libs, DLLs) — not committed

@@ -232,4 +232,10 @@ Real-hardware tests are opt-in: `LUHAVE_CAPTURE_TESTS=1 cargo test -p luhave-cap
       start on a bare Ubuntu 22.04 (its own libraries stand in), tray against a stand-in, opening links
 - [?] AppImage on Fedora, Arch, openSUSE, Debian; with NVIDIA's own driver (the web view's faster drawing is off there)
 - [ ] Flatpak, .deb, .rpm
+- [x] Share links: 720p copy, upload, link list, delete; share server (`share/`) tested on a local copy of Cloudflare,
+      Luhave tested against it on Windows (copy, upload, copy link, delete, stop, too long, server hanging or off)
+- [ ] **Share links, before release:** the publisher puts the server online (`share/setup.mjs`) and sets
+      `LUHAVE_SHARE_URL`; then test with the real server: link preview in Discord, playing on phones (iPhone)
+- [?] Share links on Linux: the copy is tested (NVIDIA in WSL); the Share window, copying the link and the upload
+      are not tested on a Linux desktop. VA-API (AMD, Intel) not tested for the copy
 - [ ] Clean-machine verification (Windows Sandbox / fresh VM)

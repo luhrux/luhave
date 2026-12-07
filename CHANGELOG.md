@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+### Added
+- **Share links**: "Share link" on a clip makes a link that anyone can open in the browser and watch, without
+  downloading anything. Luhave uploads a lighter copy (720p, 60 fps, about 10 MB for 30 seconds); the clip itself
+  stays as it is. Links stay online for 14 days and can be deleted earlier. Clips up to about 2:20 minutes (50 MB);
+  longer ones have to be trimmed first. Settings → Shared links lists every link that is online.
+- The share server for these links (`share/`), for Cloudflare, with a size limit, an upload limit per person, a
+  Report button and automatic deletion.
+
 ## [0.1.9] - 2026-12-04 (early test version)
 ### Changed
 - Nothing new in the app. This version is a test of the updates from inside Luhave: if you got it with one click, they

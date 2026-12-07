@@ -344,6 +344,40 @@ export interface OverlayState {
 }
 
 export const UPDATES_EVENT = "updates";
+export const SHARE_EVENT = "share-progress";
+
+/** A clip that is online behind a link (see app/src/share.rs). */
+export interface ShareLink {
+  id: string;
+  clip_id: number;
+  title: string;
+  url: string;
+  created_at_ms: number;
+  expires_at_ms: number;
+  size_bytes: number;
+}
+
+export interface ShareInfo {
+  server: boolean;
+  available: boolean;
+  reason: string | null;
+  keep_days: number;
+  max_mb: number;
+  link: ShareLink | null;
+  busy_with: number | null;
+  estimated_mb: number | null;
+  width: number | null;
+  height: number | null;
+  fps: number | null;
+  max_seconds: number | null;
+  too_long: boolean;
+}
+
+export interface ShareProgress {
+  clip_id: number;
+  stage: "preparing" | "uploading" | "done" | "failed";
+  percent: number;
+}
 
 export interface UpdatesState {
   phase: "unknown" | "checking" | "up_to_date" | "available" | "downloading" | "installing";
@@ -493,6 +527,13 @@ export const api = {
   replayState: () => invoke<ReplayUiState>("replay_state"),
   trayVisible: () => invoke<boolean>("tray_visible"),
   quit: () => invoke<void>("quit"),
+  shareSupported: () => invoke<boolean>("share_supported"),
+  shareInfo: (clipId: number) => invoke<ShareInfo>("share_info", { clipId }),
+  shareClip: (clipId: number) => invoke<ShareLink>("share_clip", { clipId }),
+  shareCancel: () => invoke<void>("share_cancel"),
+  shareList: () => invoke<ShareLink[]>("share_list"),
+  shareDelete: (id: string) => invoke<void>("share_delete", { id }),
+  shareOpen: (id: string) => invoke<void>("share_open", { id }),
   updatesState: () => invoke<UpdatesState>("updates_state"),
   checkUpdates: () => invoke<void>("check_updates"),
   installUpdate: () => invoke<void>("install_update"),
